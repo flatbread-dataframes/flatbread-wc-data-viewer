@@ -4,14 +4,17 @@ export class ClickHandler {
     constructor(dataTable) {
         this.dataTable = dataTable
         this.handleClick = this.handleClick.bind(this)
+        this.handleMouseDown = this.handleMouseDown.bind(this)
     }
 
     addEventListeners() {
         this.dataTable.shadowRoot.addEventListener("click", this.handleClick)
+        this.dataTable.shadowRoot.addEventListener("mousedown", this.handleMouseDown)
     }
 
     removeEventListeners() {
         this.dataTable.shadowRoot.removeEventListener("click", this.handleClick)
+        this.dataTable.shadowRoot.removeEventListener("mousedown", this.handleMouseDown)
     }
 
     handleClick(event) {
@@ -23,7 +26,7 @@ export class ClickHandler {
 
         if (event.target.closest(".filter-row, .spacer")) return
 
-        if (event.shiftKey || event.ctrlKey) {
+        if (event.shiftKey || this.isColumnModifier(event)) {
             return this.handleDataExtractionClick(event)
         }
 
@@ -32,6 +35,30 @@ export class ClickHandler {
         }
 
         return this.handleCellClick(event)
+    }
+
+    // A modified press on a cell starts a data extraction click, not a selection: without this,
+    // Firefox selects the cell (Ctrl/Cmd+click) and every browser extends the text selection
+    // (Shift+click). Cancelling the press also cancels its focus change, so focus moves here as a
+    // plain press would move it: to the row, without scrolling (focusTbodyRow would scroll a partly
+    // visible row into view; handleTbodyFocusIn sets the position), and from a header cell, which
+    // has nothing focusable, to the viewer. Buttons, the filter row and spacers keep their native
+    // press, as handleClick leaves them alone.
+    handleMouseDown(event) {
+        if (!event.shiftKey && !this.isColumnModifier(event)) return
+        if (event.target.closest("button, sort-button, .filter-row, .spacer")) return
+        const cell = event.target.closest("th, td")
+        if (!cell) return
+
+        event.preventDefault()
+        const row = cell.closest("tbody tr[data-view-row]")
+        const target = row ?? this.dataTable.dataViewer
+        target.focus({ preventScroll: true })
+    }
+
+    // Ctrl, or Cmd on macOS (where Ctrl+click opens the context menu)
+    isColumnModifier(event) {
+        return event.ctrlKey || event.metaKey
     }
 
     handleHideClick(event) {
@@ -64,7 +91,7 @@ export class ClickHandler {
             return
         }
 
-        if (event.ctrlKey) {
+        if (this.isColumnModifier(event)) {
             if (isInBody && cell.tagName === "TH") {
                 const level = parseInt(cell.dataset.level)
                 if (!isNaN(level)) {
