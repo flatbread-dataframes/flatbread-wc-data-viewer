@@ -16,10 +16,24 @@ if (!window.FlatbreadDataViewer) {
   window.FlatbreadDataViewer = FlatbreadDataViewer
 }
 
+// The payload is base64-encoded gzipped JSON (see ViewAccessor.get_payload)
+const fromBase64 = base64 => {
+  if (Uint8Array.fromBase64) return Uint8Array.fromBase64(base64)
+  // fallback for older browsers (Firefox < 133, Chromium < 140); a loop, Uint8Array.from with a callback is much slower
+  const binary = atob(base64)
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+  return bytes
+}
+
+const gunzip = bytes => new Response(
+  new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))
+).text()
+
 // Create this specific viewer instance
 const viewer = new window.FlatbreadDataViewer()
 viewer.setAttribute("height", "600px")
-viewer.data = {{ data | safe }}
+viewer.data = JSON.parse(await gunzip(fromBase64("{{ payload }}")))
 
 viewer.addEventListener("row-data", event => {
   const rowText = event.detail.values.join(";")

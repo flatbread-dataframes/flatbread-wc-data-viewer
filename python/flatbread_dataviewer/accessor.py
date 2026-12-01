@@ -1,9 +1,14 @@
+import base64
+import gzip
 import json
 import uuid
 from pathlib import Path
 
 import pandas as pd
 from jinja2 import Environment, FileSystemLoader
+
+# gzip level for the notebook payload: 6 is about as small as 9 at less than half the time
+COMPRESS_LEVEL = 6
 
 
 class ViewAccessor:
@@ -62,6 +67,15 @@ class ViewAccessor:
         """
         data = self._prepare_data()
         return json.dumps(data, default=self.json_serializer)
+
+    def get_payload(self):
+        """Serialize the data spec to base64-encoded gzipped JSON.
+
+        The notebook template embeds this instead of the JSON itself: about half
+        the size in the cell output. Decoded in the browser with DecompressionStream.
+        """
+        compressed = gzip.compress(self.get_json().encode(), compresslevel=COMPRESS_LEVEL)
+        return base64.b64encode(compressed).decode("ascii")
 
     def _prepare_data(self) -> dict:
         """Convert pandas object to data-viewer format"""
@@ -152,13 +166,10 @@ class ViewAccessor:
     def _repr_html_(self) -> str:
         """Render as HTML for Jupyter display"""
         try:
-            data = self._prepare_data()
             viewer_id = f"viewer-{uuid.uuid4()}"
 
             template = self._jinja_env.get_template("viewer.jinja.html")
-            return template.render(
-                viewer_id=viewer_id, data=json.dumps(data, default=self.json_serializer)
-            )
+            return template.render(viewer_id=viewer_id, payload=self.get_payload())
         except Exception as e:
             return f"<div style='color: red;'>Error rendering data viewer: {e}</div>"
 

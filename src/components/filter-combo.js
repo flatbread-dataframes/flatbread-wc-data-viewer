@@ -256,6 +256,7 @@ class FilterCombo extends HTMLElement {
                 left: anchor(left);
                 min-width: anchor-size(width);
                 margin: 0;
+                margin-top: .25rem;
                 padding: 0;
                 border: 1px solid var(--dv-border);
                 border-radius: 4px;
@@ -264,6 +265,7 @@ class FilterCombo extends HTMLElement {
                 color: inherit;
                 max-height: 240px;
                 overflow-y: auto;
+                font-weight: normal;
             }
             .search {
                 position: sticky;
