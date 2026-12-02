@@ -431,6 +431,13 @@ class FilterCombo extends HTMLElement {
                 border-bottom-color: var(--focus-color, Highlight);
                 opacity: 1;
             }
+            /* focus as on the header's small buttons: a tint, no outline */
+            :is([role="tab"], .syntax summary):focus {
+                outline: none;
+            }
+            :is([role="tab"], .syntax summary):focus-visible {
+                background: color-mix(in srgb, var(--focus-color, Highlight) 15%, var(--dv-bg, white));
+            }
             [role="tabpanel"] {
                 display: flex;
                 flex-direction: column;
@@ -648,7 +655,9 @@ class FilterCombo extends HTMLElement {
         }
         this.optionTooltip.hide()   // its option is about to be replaced
         this.list.replaceChildren(...nodes)
-        this.optionElements[this._highlightIndex]?.classList.add("highlighted")
+        const highlighted = this.optionElements[this._highlightIndex]
+        highlighted?.classList.add("highlighted")
+        if (highlighted) this.optionTooltip.showForKeyboard(highlighted.querySelector("span"))   // e.g. after a tick
 
         // dimmed values are not counted
         const footer = this.shadowRoot.querySelector(".footer")
@@ -742,10 +751,12 @@ class FilterCombo extends HTMLElement {
         else this.toggleValue(option.dataset.value)
     }
 
+    // The tooltip follows the highlight, so a value cut off by the ellipsis can be read from the keyboard
     setHighlight(index) {
         this._highlightIndex = index
         this.optionElements.forEach((option, i) => option.classList.toggle("highlighted", i === index))
         this.optionElements[index]?.scrollIntoView({ block: "nearest" })
+        this.optionTooltip.showForKeyboard(this.optionElements[index]?.querySelector("span") ?? null)
     }
 
     // The element that has focus in a panel: the browser focuses it on open through autofocus
@@ -956,9 +967,9 @@ class FilterCombo extends HTMLElement {
         event.preventDefault()
     }
 
-    // The tooltip's option moves away
+    // A hovered option moves away from the pointer; a highlighted one keeps its tooltip (anchored)
     handleListScroll() {
-        this.optionTooltip.hide()
+        if (this.optionTooltip.source === "pointer") this.optionTooltip.hide()
     }
 
     handleSearchInput() {
