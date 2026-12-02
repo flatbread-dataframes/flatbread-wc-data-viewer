@@ -13,14 +13,38 @@ export function quoteExact(value) {
 }
 
 export function parseFilterValue(expression) {
-    return splitParts(expression).map(part => {
-        const quoted = part.match(QUOTED)
-        if (quoted) {
-            const pattern = quoted[2].replaceAll("\"\"", "\"")
-            return { type: quoted[1] ? "exact" : "contains", pattern, caseSensitive: true }
-        }
-        return parseUnquoted(part.toLowerCase())
+    return splitParts(expression).map(parsePart)
+}
+
+// How each part is read, for display: the part as typed, the parsed part and notes (codes, not
+// text) on parts that are probably read differently than meant. Quoted parts are literal: no notes.
+export function describeFilter(expression) {
+    return splitParts(expression).map(source => {
+        const { caseSensitive = false, ...parsed } = parsePart(source)
+        const notes = caseSensitive || parsed.pattern === undefined ? [] : notesFor(parsed.pattern)
+        return { source, ...parsed, caseSensitive, notes }
     })
+}
+
+const NOTES = [
+    ["wildcard", pattern => pattern.includes("*")],
+    ["quote", pattern => pattern.includes("\"")],
+    ["negation", pattern => pattern.startsWith("!")],
+    ["spaces", pattern => pattern !== pattern.trim()],
+    ["emptyPattern", pattern => pattern === ""],
+]
+
+function notesFor(pattern) {
+    return NOTES.filter(([, test]) => test(pattern)).map(([note]) => note)
+}
+
+function parsePart(part) {
+    const quoted = part.match(QUOTED)
+    if (quoted) {
+        const pattern = quoted[2].replaceAll("\"\"", "\"")
+        return { type: quoted[1] ? "exact" : "contains", pattern, caseSensitive: true }
+    }
+    return parseUnquoted(part.toLowerCase())
 }
 
 // Unquoted parts are case-insensitive: lowercased here, matched against the lowercased value
@@ -37,6 +61,9 @@ function parseUnquoted(part) {
 
     if (part.startsWith("=")) {
         return { type: "exact", pattern: part.slice(1) }
+    }
+    if (part.length > 1 && part.startsWith("*") && part.endsWith("*")) {
+        return { type: "contains", pattern: part.slice(1, -1) }
     }
     if (part.endsWith("*") && !part.startsWith("*")) {
         return { type: "startsWith", pattern: part.slice(0, -1) }

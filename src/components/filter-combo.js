@@ -6,12 +6,14 @@ const exactValue = part => {
     return parsed.type === "exact" && parsed.caseSensitive ? parsed.pattern : null
 }
 
-// A single unquoted contains term, copied into the search when the list opens; null otherwise
+// A single unquoted contains term without operators (not *x*), copied into the search when the
+// list opens; null otherwise
 const plainTerm = expression => {
     const parts = splitParts(expression)
     if (parts.length !== 1) return null
     const [parsed] = parseFilterValue(parts[0])
-    return parsed.type === "contains" && !parsed.caseSensitive ? parts[0] : null
+    const plain = parsed.type === "contains" && !parsed.caseSensitive && parsed.pattern === parts[0].toLowerCase()
+    return plain ? parts[0] : null
 }
 
 class FilterCombo extends HTMLElement {
