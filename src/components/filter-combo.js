@@ -113,6 +113,19 @@ class FilterCombo extends HTMLElement {
         return splitParts(this.value).map(exactValue).filter(value => value !== null)
     }
 
+    // The values the list offers for the search, dimmed ones excluded: what "Select all" acts on
+    get results() {
+        if (!this._options || !this._layout) return []
+        const present = new Set(this._options.map(String))
+        const { pinned, items } = this._layout
+        return [...pinned.filter(text => present.has(text)), ...items]
+    }
+
+    // Not every match is rendered: "Select all" can only deselect then
+    get isCapped() {
+        return (this._layout?.items.length ?? 0) > this.maxOptions
+    }
+
     get value() {
         return this.input ? this.input.value : ""
     }
@@ -178,16 +191,30 @@ class FilterCombo extends HTMLElement {
         }))
     }
 
-    // Adds or removes the value's ="…" part; other parts stay, except a consumed plain term
-    toggleValue(text) {
+    // Replaces the ="…" parts with values; other parts stay in order, except a consumed plain term
+    setSelection(values) {
         const parts = splitParts(this.value).filter(part => part !== this._consumedTerm)
         this._consumedTerm = null
         const kept = parts.filter(part => exactValue(part) === null)
-        const listed = parts.filter(part => ![null, text].includes(exactValue(part)))
-        if (!parts.some(part => exactValue(part) === text)) listed.push(quoteExact(text))
-        this.input.value = [...kept, ...listed].join(", ")
+        this.input.value = [...kept, ...[...new Set(values)].map(quoteExact)].join(", ")
         this.dispatchFilterEvent(this.input.value)
         this.syncChecks()
+    }
+
+    toggleValue(text) {
+        const selected = this.selectedValues
+        this.setSelection(selected.includes(text) ? selected.filter(value => value !== text) : [...selected, text])
+    }
+
+    // Unticks the results when all are ticked, ticks them all otherwise; capped, it only unticks
+    toggleResults() {
+        const { checked, disabled } = this.resultsState()
+        if (disabled) return
+        const results = new Set(this.results)
+        const selected = this.selectedValues
+        this.setSelection(checked || this.isCapped
+            ? selected.filter(value => !results.has(value))
+            : [...selected, ...results])
     }
 
     // MARK: render
@@ -299,6 +326,13 @@ class FilterCombo extends HTMLElement {
             .option.dimmed {
                 opacity: 0.5;
             }
+            .option.results {
+                border-bottom: 1px solid var(--dv-border);
+            }
+            .option.disabled {
+                opacity: 0.5;
+                cursor: default;
+            }
             .option:hover {
                 background: color-mix(in srgb, currentColor 8%, transparent);
             }
@@ -367,7 +401,8 @@ class FilterCombo extends HTMLElement {
         const shown = items.slice(0, this.maxOptions)
         const pinnedPresent = pinned.filter(text => present.has(text)).length
 
-        const nodes = pinned.map(text => this.buildOption(text, selected.has(text), !present.has(text)))
+        const nodes = this.results.length ? [this.buildResultsOption()] : []
+        nodes.push(...pinned.map(text => this.buildOption(text, selected.has(text), !present.has(text))))
         if (pinned.length && shown.length) nodes.push(this.buildElement("div", "separator"))
         nodes.push(...shown.map(text => this.buildOption(text, selected.has(text), false)))
         if (!pinnedPresent && !items.length) {
@@ -388,6 +423,14 @@ class FilterCombo extends HTMLElement {
         option.dataset.value = text
         const checkbox = Object.assign(document.createElement("input"), { type: "checkbox", tabIndex: -1, checked })
         option.append(checkbox, this.buildElement("span", "", text))
+        return option
+    }
+
+    buildResultsOption() {
+        const option = this.buildElement("div", "option results")
+        const checkbox = Object.assign(document.createElement("input"), { type: "checkbox", tabIndex: -1 })
+        option.append(checkbox, this.buildElement("span", "", "Select all"))
+        this.applyResultsState(option)
         return option
     }
 
@@ -412,9 +455,35 @@ class FilterCombo extends HTMLElement {
     // MARK: helpers
     syncChecks() {
         const selected = new Set(this.selectedValues)
-        this.optionElements.forEach(option => {
+        this.list.querySelectorAll(".option:not(.results)").forEach(option => {
             option.querySelector("input").checked = selected.has(option.dataset.value)
         })
+        const resultsOption = this.list.querySelector(".results")
+        if (resultsOption) this.applyResultsState(resultsOption)
+    }
+
+    // Checked when all results are ticked, indeterminate when some are; disabled when capped with none ticked
+    resultsState() {
+        const selected = new Set(this.selectedValues)
+        const results = this.results
+        const ticked = results.filter(text => selected.has(text)).length
+        return {
+            checked: results.length > 0 && ticked === results.length,
+            indeterminate: ticked > 0 && ticked < results.length,
+            disabled: !results.length || (this.isCapped && !ticked),
+        }
+    }
+
+    applyResultsState(option) {
+        const { checked, indeterminate, disabled } = this.resultsState()
+        Object.assign(option.querySelector("input"), { checked, indeterminate, disabled })
+        option.classList.toggle("disabled", disabled)
+        option.title = disabled && this.isCapped ? "Type to narrow the list to select all" : ""
+    }
+
+    toggleOption(option) {
+        if (option.classList.contains("results")) this.toggleResults()
+        else this.toggleValue(option.dataset.value)
     }
 
     setHighlight(index) {
@@ -512,7 +581,7 @@ class FilterCombo extends HTMLElement {
         const option = event.target.closest(".option")
         if (!option) return
         this._highlightIndex = [...this.optionElements].indexOf(option)
-        this.toggleValue(option.dataset.value)
+        this.toggleOption(option)
         this.setHighlight(this._highlightIndex)
         this.search.focus()
     }
@@ -536,7 +605,7 @@ class FilterCombo extends HTMLElement {
                 break
             case " ":
                 if (this._highlightIndex < 0) return   // a space in the search
-                this.toggleValue(this.optionElements[this._highlightIndex].dataset.value)
+                this.toggleOption(this.optionElements[this._highlightIndex])
                 break
             case "Escape":
                 if (!this.search.value) {
