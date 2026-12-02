@@ -39,7 +39,9 @@ Load the component:
 - `hide-index-border` - Hide index/data separator
 - `hide-thead-border` - Hide header border
 - `hide-filter-row` - Hide filter inputs
-- `cell-layout` - Cell layout: "no-wrap" (default, columns fit their widest value) or "truncate" (columns fit their header; longer text is cut off with an ellipsis, numbers and dates are never cut off)
+- `cell-layout` - Cell layout:
+    - "no-wrap" (default, columns fit their widest value)
+    - "truncate" (columns fit their header; longer text is cut off with an ellipsis, numbers and dates are never cut off)
 
 ## CSS Custom Properties
 
@@ -146,6 +148,25 @@ State set before the data arrives is kept and applied to the data when it arrive
 - Dtypes with their own formatting and sorting: `int`, `float`, `date`, `datetime`; anything else is text. `formatOptions` are passed to `Intl.NumberFormat` or `Intl.DateTimeFormat`.
 - Only `values` is required; `names`, `dtypes` and `formatOptions` are optional.
 
+## Filter Expressions
+
+Each filter takes an expression. Parts separated by commas are alternatives: a row matches when any part matches.
+
+| Part | Matches |
+|---|---|
+| `ams` | contains "ams" |
+| `=amsterdam` | equals "amsterdam" |
+| `ams*` | starts with "ams" |
+| `*dam` | ends with "dam" |
+| `*ams*` | contains "ams" |
+| `null` | no value |
+| `!null` | any value |
+| `empty` | empty text or no value |
+| `"Ams"`, `="Smith, J"` | quoted: the text literally, in exact case (contains, or equals with `=`) |
+
+- Unquoted parts ignore case. Inside quotes, commas, `*` and the keywords are plain text; a quote inside is doubled (`"Say ""hi"""`).
+- The ▾ button (or `Alt+Down`) opens the filter's popover. **Values** lists the values under the other filters; ticked values are written as `="…"` parts. **Expression** edits the whole expression and shows how each part is read, with the syntax at hand.
+
 ## Keyboard Shortcuts
 
 - `Ctrl+F` - Focus first filter
@@ -153,6 +174,20 @@ State set before the data arrives is kept and applied to the data when it arrive
 - `Ctrl+R` - Toggle table/record view
 - `Escape` - Clear all filters
 - Arrow keys - Navigate between elements
+
+In a filter:
+
+- `Alt+Down` - Open the filter popover
+- `Escape` - Clear the filter
+
+In the filter popover:
+
+- `Tab` / `Shift+Tab` - Move between the tabs and the fields; focus stays in the popover
+- `Left` / `Right` - Switch tabs (on the tabs)
+- `Up` / `Down` - Move through the values (Values), or between the tabs, the field and the syntax
+- `Space` - Tick or untick the highlighted value
+- `Enter` - Close
+- `Escape` - Close; in the value search, clear the search first
 
 ## Browser Support
 
