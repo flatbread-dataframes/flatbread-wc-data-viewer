@@ -1,4 +1,4 @@
-import { splitParts, parseFilterValue, quoteExact } from "../data/filter.js"
+import { splitParts, parseFilterValue, quoteExact, describeFilter } from "../data/filter.js"
 
 // The value of a ="…" part (the parts the list owns), or null for any other part
 const exactValue = part => {
@@ -14,6 +14,25 @@ const plainTerm = expression => {
     const [parsed] = parseFilterValue(parts[0])
     const plain = parsed.type === "contains" && !parsed.caseSensitive && parsed.pattern === parts[0].toLowerCase()
     return plain ? parts[0] : null
+}
+
+// How a part is read, for the breakdown (see describeFilter)
+const READINGS = {
+    contains: pattern => `contains "${pattern}"`,
+    exact: pattern => `equals "${pattern}"`,
+    startsWith: pattern => `starts with "${pattern}"`,
+    endsWith: pattern => `ends with "${pattern}"`,
+    null: () => "is null",
+    notNull: () => "is not null",
+    empty: () => "is empty or null",
+}
+
+const NOTES = {
+    wildcard: "* only works at the start or end; here it is a character",
+    quote: "quotes only work around a whole part; here it is a character",
+    negation: "! only works in !null; here it is a character",
+    spaces: "the spaces after the operator are part of the text",
+    emptyPattern: "no text after the operator",
 }
 
 class FilterCombo extends HTMLElement {
@@ -46,6 +65,10 @@ class FilterCombo extends HTMLElement {
         this.handlePopoverClick = this.handlePopoverClick.bind(this)
         this.handleSearchInput = this.handleSearchInput.bind(this)
         this.handleSearchKeydown = this.handleSearchKeydown.bind(this)
+        this.handleTabClick = this.handleTabClick.bind(this)
+        this.handlePopoverKeydown = this.handlePopoverKeydown.bind(this)
+        this.handleEditorInput = this.handleEditorInput.bind(this)
+        this.handleEditorKeydown = this.handleEditorKeydown.bind(this)
     }
 
     // MARK: lifecycle
@@ -72,6 +95,10 @@ class FilterCombo extends HTMLElement {
         this.popover.addEventListener("click", this.handlePopoverClick)
         this.search.addEventListener("input", this.handleSearchInput)
         this.search.addEventListener("keydown", this.handleSearchKeydown)
+        this.tabList.addEventListener("click", this.handleTabClick)
+        this.popover.addEventListener("keydown", this.handlePopoverKeydown)
+        this.editor.addEventListener("input", this.handleEditorInput)
+        this.editor.addEventListener("keydown", this.handleEditorKeydown)
     }
 
     removeEventListeners() {
@@ -83,6 +110,10 @@ class FilterCombo extends HTMLElement {
         this.popover.removeEventListener("click", this.handlePopoverClick)
         this.search.removeEventListener("input", this.handleSearchInput)
         this.search.removeEventListener("keydown", this.handleSearchKeydown)
+        this.tabList.removeEventListener("click", this.handleTabClick)
+        this.popover.removeEventListener("keydown", this.handlePopoverKeydown)
+        this.editor.removeEventListener("input", this.handleEditorInput)
+        this.editor.removeEventListener("keydown", this.handleEditorKeydown)
     }
 
     // MARK: get/set
@@ -100,6 +131,37 @@ class FilterCombo extends HTMLElement {
 
     get list() {
         return this.shadowRoot.querySelector(".list")
+    }
+
+    get editor() {
+        return this.shadowRoot.querySelector(".editor")
+    }
+
+    get breakdown() {
+        return this.shadowRoot.querySelector(".breakdown")
+    }
+
+    get tabList() {
+        return this.shadowRoot.querySelector("[role='tablist']")
+    }
+
+    get tabs() {
+        return this.shadowRoot.querySelectorAll("[role='tab']")
+    }
+
+    get panels() {
+        return this.shadowRoot.querySelectorAll("[role='tabpanel']")
+    }
+
+    get activeTab() {
+        return this.tabList.querySelector("[aria-selected='true']").dataset.tab
+    }
+
+    // The tab the list opens on: Values for what the list can show (nothing, a plain term or only
+    // ticked values), Expression for anything else
+    get initialTab() {
+        const simple = plainTerm(this.value) !== null || splitParts(this.value).every(part => exactValue(part) !== null)
+        return simple ? "values" : "expression"
     }
 
     get isOpen() {
@@ -131,8 +193,11 @@ class FilterCombo extends HTMLElement {
         return this.input ? this.input.value : ""
     }
 
+    // The input holds the only state; the editor and its breakdown follow it
     set value(val) {
-        if (this.input) this.input.value = val
+        if (!this.input) return
+        this.input.value = val
+        this.syncEditor()
     }
 
     get options() {
@@ -175,7 +240,7 @@ class FilterCombo extends HTMLElement {
 
     clear() {
         if (this.input && this.input.value !== "") {
-            this.input.value = ""
+            this.value = ""
             this.dispatchFilterEvent("")
         }
     }
@@ -197,8 +262,8 @@ class FilterCombo extends HTMLElement {
         const parts = splitParts(this.value).filter(part => part !== this._consumedTerm)
         this._consumedTerm = null
         const kept = parts.filter(part => exactValue(part) === null)
-        this.input.value = [...kept, ...[...new Set(values)].map(quoteExact)].join(", ")
-        this.dispatchFilterEvent(this.input.value)
+        this.value = [...kept, ...[...new Set(values)].map(quoteExact)].join(", ")
+        this.dispatchFilterEvent(this.value)
         this.syncChecks()
     }
 
@@ -216,6 +281,11 @@ class FilterCombo extends HTMLElement {
         this.setSelection(checked || this.isCapped
             ? selected.filter(value => !results.has(value))
             : [...selected, ...results])
+    }
+
+    showTab(name) {
+        this.tabs.forEach(tab => tab.ariaSelected = String(tab.dataset.tab === name))
+        this.panels.forEach(panel => panel.hidden = panel.dataset.tab !== name)
     }
 
     // MARK: render
@@ -247,7 +317,7 @@ class FilterCombo extends HTMLElement {
                 outline-offset: -1px;
                 z-index: 1;
             }
-            button {
+            .anchor button {
                 display: grid;
                 place-items: center;
                 border: 1px solid var(--dv-border);
@@ -258,10 +328,10 @@ class FilterCombo extends HTMLElement {
                 cursor: pointer;
                 padding: 2px 6px;
             }
-            button:hover:not(:disabled) {
+            .anchor button:hover:not(:disabled) {
                 background: color-mix(in srgb, currentColor 12%, transparent);
             }
-            button:disabled {
+            .anchor button:disabled {
                 opacity: 0.5;
                 cursor: default;
             }
@@ -282,7 +352,10 @@ class FilterCombo extends HTMLElement {
                 position-anchor: ${this._anchorName};
                 top: anchor(bottom);
                 left: anchor(left);
-                min-width: anchor-size(width);
+                position-try-fallbacks: --align-right;
+                box-sizing: border-box;
+                width: max(20rem, anchor-size(width));
+                height: 18rem;
                 margin: 0;
                 margin-top: .25rem;
                 padding: 0;
@@ -291,14 +364,112 @@ class FilterCombo extends HTMLElement {
                 background: var(--dv-bg, white);
                 box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
                 color: inherit;
-                max-height: 240px;
-                overflow-y: auto;
+                overflow: hidden;
                 font-weight: normal;
             }
+            /* no room on the right: align the right edges (flip-inline put it at the viewport's left edge) */
+            @position-try --align-right {
+                left: auto;
+                right: anchor(right);
+            }
+            [popover]:popover-open {
+                display: flex;
+                flex-direction: column;
+            }
+            [role="tablist"] {
+                display: flex;
+                border-bottom: 1px solid var(--dv-border);
+            }
+            [role="tab"] {
+                flex: 1;
+                padding: 4px 8px;
+                border: none;
+                border-bottom: 2px solid transparent;
+                background: none;
+                color: inherit;
+                font: inherit;
+                opacity: 0.7;
+                cursor: pointer;
+            }
+            [role="tab"]:hover {
+                opacity: 1;
+            }
+            [role="tab"][aria-selected="true"] {
+                border-bottom-color: var(--focus-color, Highlight);
+                opacity: 1;
+            }
+            [role="tabpanel"] {
+                display: flex;
+                flex-direction: column;
+                flex: 1;
+                min-height: 0;
+            }
+            [role="tabpanel"][hidden] {
+                display: none;
+            }
+            .list {
+                flex: 1;
+                overflow-y: auto;
+            }
+            [role="tabpanel"][data-tab="expression"] {
+                gap: 6px;
+                padding: 6px;
+                text-align: start;
+                white-space: normal;
+            }
+            .editor {
+                box-sizing: border-box;
+                width: 100%;
+                padding: 4px 6px;
+                border: 1px solid var(--dv-border);
+                border-radius: 4px;
+                background: transparent;
+                color: inherit;
+                font: inherit;
+                resize: none;
+            }
+            .editor:focus {
+                outline: 2px solid var(--focus-color, Highlight);
+                outline-offset: -1px;
+            }
+            .breakdown {
+                flex: 1;
+                min-height: 0;
+                overflow-y: auto;
+                margin: 0;
+                padding: 0;
+                list-style: none;
+                font-size: 0.875em;
+            }
+            .breakdown code,
+            .syntax code {
+                color: color-mix(in srgb, currentColor 60%, transparent);
+            }
+            .breakdown li {
+                padding: 1px 0;
+            }
+            .breakdown .note {
+                padding-left: 1em;
+                color: color-mix(in srgb, currentColor 70%, transparent);
+            }
+            .syntax {
+                border-top: 1px solid var(--dv-border);
+                padding-top: 4px;
+                font-size: 0.875em;
+            }
+            .syntax summary {
+                cursor: pointer;
+            }
+            .syntax dl {
+                display: grid;
+                grid-template-columns: auto 1fr auto 1fr;
+                gap: 2px 8px;
+                margin: 4px 0 0;
+            }
+            .syntax dd {
+                margin: 0;
+            }
             .search {
-                position: sticky;
-                top: 0;
-                z-index: 1;
                 box-sizing: border-box;
                 width: 100%;
                 padding: 4px 6px;
@@ -322,7 +493,6 @@ class FilterCombo extends HTMLElement {
                 padding: 4px 8px;
                 cursor: pointer;
                 user-select: none;
-                scroll-margin-block: 2.5em;
             }
             .option.dimmed {
                 opacity: 0.5;
@@ -352,10 +522,7 @@ class FilterCombo extends HTMLElement {
                 display: none;
             }
             .footer {
-                position: sticky;
-                bottom: 0;
                 border-top: 1px solid var(--dv-border);
-                background: var(--dv-bg, white);
             }
         `)
         this.shadowRoot.adoptedStyleSheets = [sheet]
@@ -366,9 +533,34 @@ class FilterCombo extends HTMLElement {
                 <button type="button" class="trigger" tabindex="-1">▾</button>
             </div>
             <div popover="auto">
-                <input type="search" class="search" placeholder="Search values" autofocus>
-                <div class="list"><div class="message">Loading…</div></div>
-                <div class="message footer" hidden></div>
+                <div role="tablist">
+                    <button type="button" role="tab" id="values-tab" data-tab="values" aria-controls="values-panel" aria-selected="true" tabindex="-1">Values</button>
+                    <button type="button" role="tab" id="expression-tab" data-tab="expression" aria-controls="expression-panel" aria-selected="false" tabindex="-1">Expression</button>
+                </div>
+                <div role="tabpanel" id="values-panel" data-tab="values" aria-labelledby="values-tab">
+                    <input type="search" class="search" placeholder="Search values" autofocus>
+                    <div class="list"><div class="message">Loading…</div></div>
+                    <div class="message footer" hidden></div>
+                </div>
+                <div role="tabpanel" id="expression-panel" data-tab="expression" aria-labelledby="expression-tab" hidden>
+                    <textarea class="editor" rows="3" spellcheck="false" placeholder="Filter expression" aria-label="Filter expression" aria-describedby="breakdown"></textarea>
+                    <ul class="breakdown" id="breakdown"></ul>
+                    <details class="syntax">
+                        <summary>Syntax</summary>
+                        <dl>
+                            <dt><code>a, b</code></dt><dd>either</dd>
+                            <dt><code>x</code></dt><dd>contains</dd>
+                            <dt><code>=x</code></dt><dd>equals</dd>
+                            <dt><code>*x*</code></dt><dd>contains</dd>
+                            <dt><code>x*</code></dt><dd>starts with</dd>
+                            <dt><code>*x</code></dt><dd>ends with</dd>
+                            <dt><code>null</code></dt><dd>is null</dd>
+                            <dt><code>!null</code></dt><dd>is not null</dd>
+                            <dt><code>empty</code></dt><dd>empty or null</dd>
+                            <dt><code>"…"</code></dt><dd>literal, exact case</dd>
+                        </dl>
+                    </details>
+                </div>
             </div>
         `
         this.updateAttributes()
@@ -444,6 +636,17 @@ class FilterCombo extends HTMLElement {
         return Object.assign(document.createElement(tag), { className, textContent: text })
     }
 
+    // One line per part, notes under it; text through the DOM, not markup
+    renderBreakdown() {
+        this.breakdown.replaceChildren(...describeFilter(this.value).flatMap(part => this.buildBreakdownLines(part)))
+    }
+
+    buildBreakdownLines({ source, type, pattern, caseSensitive, notes }) {
+        const line = this.buildElement("li", "", ` ${READINGS[type](pattern)}${caseSensitive ? " · exact case" : ""}`)
+        line.prepend(this.buildElement("code", "", source))
+        return [line, ...notes.map(note => this.buildElement("li", "note", `⚠ ${NOTES[note]}`))]
+    }
+
     updateAttributes() {
         const input = this.input
         if (!input) return
@@ -459,6 +662,12 @@ class FilterCombo extends HTMLElement {
     }
 
     // MARK: helpers
+    // Setting an unchanged value would move the caret
+    syncEditor() {
+        if (this.editor.value !== this.value) this.editor.value = this.value
+        this.renderBreakdown()
+    }
+
     syncChecks() {
         const selected = new Set(this.selectedValues)
         this.list.querySelectorAll(".option:not(.results)").forEach(option => {
@@ -496,6 +705,11 @@ class FilterCombo extends HTMLElement {
         this._highlightIndex = index
         this.optionElements.forEach((option, i) => option.classList.toggle("highlighted", i === index))
         this.optionElements[index]?.scrollIntoView({ block: "nearest" })
+    }
+
+    // The element that has focus in a panel: the browser focuses it on open through autofocus
+    focusTargetOf(tab) {
+        return tab === "values" ? this.search : this.editor
     }
 
     // Closed from the keyboard: focus back to the input, whose keys apply again
@@ -577,6 +791,11 @@ class FilterCombo extends HTMLElement {
         if (event.newState === "open") {
             this._consumedTerm = plainTerm(this.value)
             this.search.value = this._consumedTerm ?? ""
+            this.syncEditor()
+            this.editor.setSelectionRange(this.editor.value.length, this.editor.value.length)
+            this.showTab(this.initialTab)
+            this.popover.querySelector("[autofocus]")?.removeAttribute("autofocus")
+            this.focusTargetOf(this.activeTab)?.setAttribute("autofocus", "")
             this.requestOptions()
         } else {
             this._consumedTerm = null
@@ -590,6 +809,38 @@ class FilterCombo extends HTMLElement {
         this.toggleOption(option)
         this.setHighlight(this._highlightIndex)
         this.search.focus()
+    }
+
+    // Focus moves into the panel, where the keys are handled; the tabs themselves take no keys yet
+    handleTabClick(event) {
+        const tab = event.target.closest("[role='tab']")
+        if (!tab) return
+        this.showTab(tab.dataset.tab)
+        this.focusTargetOf(tab.dataset.tab)?.focus()
+    }
+
+    // No key reaches the table while the popover is open
+    handlePopoverKeydown(event) {
+        event.stopPropagation()
+    }
+
+    // Live, like typing in the input. Newlines become spaces: the input cannot hold them
+    handleEditorInput() {
+        const { selectionStart, selectionEnd } = this.editor
+        if (this.editor.value.includes("\n")) {
+            this.editor.value = this.editor.value.replaceAll("\n", " ")
+            this.editor.setSelectionRange(selectionStart, selectionEnd)
+        }
+        this.value = this.editor.value
+        this.dispatchFilterEvent(this.value)
+    }
+
+    // Enter and Escape close and keep the expression (Escape does not clear here: one key should
+    // not wipe a long expression); the other keys are the textarea's
+    handleEditorKeydown(event) {
+        if (event.key !== "Enter" && event.key !== "Escape") return
+        event.preventDefault()
+        this.closeList()
     }
 
     handleSearchInput() {
