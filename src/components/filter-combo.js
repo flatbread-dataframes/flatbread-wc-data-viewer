@@ -70,6 +70,8 @@ class FilterCombo extends HTMLElement {
         this.handleSearchKeydown = this.handleSearchKeydown.bind(this)
         this.handleListScroll = this.handleListScroll.bind(this)
         this.handleTabClick = this.handleTabClick.bind(this)
+        this.handleTabListKeydown = this.handleTabListKeydown.bind(this)
+        this.handleSummaryKeydown = this.handleSummaryKeydown.bind(this)
         this.handlePopoverKeydown = this.handlePopoverKeydown.bind(this)
         this.handleEditorInput = this.handleEditorInput.bind(this)
         this.handleEditorKeydown = this.handleEditorKeydown.bind(this)
@@ -102,6 +104,8 @@ class FilterCombo extends HTMLElement {
         this.list.addEventListener("scroll", this.handleListScroll)
         this.optionTooltip.addEventListeners()
         this.tabList.addEventListener("click", this.handleTabClick)
+        this.tabList.addEventListener("keydown", this.handleTabListKeydown)
+        this.summary.addEventListener("keydown", this.handleSummaryKeydown)
         this.popover.addEventListener("keydown", this.handlePopoverKeydown)
         this.editor.addEventListener("input", this.handleEditorInput)
         this.editor.addEventListener("keydown", this.handleEditorKeydown)
@@ -119,6 +123,8 @@ class FilterCombo extends HTMLElement {
         this.list.removeEventListener("scroll", this.handleListScroll)
         this.optionTooltip.removeEventListeners()
         this.tabList.removeEventListener("click", this.handleTabClick)
+        this.tabList.removeEventListener("keydown", this.handleTabListKeydown)
+        this.summary.removeEventListener("keydown", this.handleSummaryKeydown)
         this.popover.removeEventListener("keydown", this.handlePopoverKeydown)
         this.editor.removeEventListener("input", this.handleEditorInput)
         this.editor.removeEventListener("keydown", this.handleEditorKeydown)
@@ -149,6 +155,10 @@ class FilterCombo extends HTMLElement {
         return this.shadowRoot.querySelector(".breakdown")
     }
 
+    get summary() {
+        return this.shadowRoot.querySelector(".syntax summary")
+    }
+
     get tabList() {
         return this.shadowRoot.querySelector("[role='tablist']")
     }
@@ -161,8 +171,12 @@ class FilterCombo extends HTMLElement {
         return this.shadowRoot.querySelectorAll("[role='tabpanel']")
     }
 
+    get selectedTab() {
+        return this.tabList.querySelector("[aria-selected='true']")
+    }
+
     get activeTab() {
-        return this.tabList.querySelector("[aria-selected='true']").dataset.tab
+        return this.selectedTab.dataset.tab
     }
 
     // The tab the list opens on: Values for what the list can show (nothing, a plain term or only
@@ -170,6 +184,13 @@ class FilterCombo extends HTMLElement {
     get initialTab() {
         const simple = plainTerm(this.value) !== null || splitParts(this.value).every(part => exactValue(part) !== null)
         return simple ? "values" : "expression"
+    }
+
+    // The stops Tab cycles through while the list is open, in order
+    get focusStops() {
+        return this.activeTab === "values"
+            ? [this.selectedTab, this.search]
+            : [this.selectedTab, this.editor, this.summary]
     }
 
     get isOpen() {
@@ -292,7 +313,11 @@ class FilterCombo extends HTMLElement {
     }
 
     showTab(name) {
-        this.tabs.forEach(tab => tab.ariaSelected = String(tab.dataset.tab === name))
+        this.tabs.forEach(tab => {
+            const selected = tab.dataset.tab === name
+            tab.ariaSelected = String(selected)
+            tab.tabIndex = selected ? 0 : -1
+        })
         this.panels.forEach(panel => panel.hidden = panel.dataset.tab !== name)
     }
 
@@ -548,7 +573,7 @@ class FilterCombo extends HTMLElement {
             </div>
             <div class="dropdown" popover="auto">
                 <div role="tablist">
-                    <button type="button" role="tab" id="values-tab" data-tab="values" aria-controls="values-panel" aria-selected="true" tabindex="-1">Values</button>
+                    <button type="button" role="tab" id="values-tab" data-tab="values" aria-controls="values-panel" aria-selected="true" tabindex="0">Values</button>
                     <button type="button" role="tab" id="expression-tab" data-tab="expression" aria-controls="expression-panel" aria-selected="false" tabindex="-1">Expression</button>
                 </div>
                 <div role="tabpanel" id="values-panel" data-tab="values" aria-labelledby="values-tab">
@@ -728,6 +753,15 @@ class FilterCombo extends HTMLElement {
         return tab === "values" ? this.search : this.editor
     }
 
+    // Tab and Shift+Tab cycle through the stops: the next element in DOM order is elsewhere in the
+    // header, and the popover would stay open behind it
+    cycleFocus(step) {
+        const stops = this.focusStops
+        const index = stops.indexOf(this.shadowRoot.activeElement)
+        const next = index < 0 ? (step > 0 ? 0 : stops.length - 1) : (index + step + stops.length) % stops.length
+        stops[next].focus()
+    }
+
     // Closed from the keyboard: focus back to the input, whose keys apply again
     closeList() {
         this.popover.hidePopover()
@@ -816,6 +850,9 @@ class FilterCombo extends HTMLElement {
         } else {
             this._consumedTerm = null
             this.optionTooltip.hide()
+            // closed natively (Escape on a stop without its own handling): focus would be lost.
+            // Light dismiss moves focus before the popover closes, so it is left alone
+            if (this.popover.contains(this.shadowRoot.activeElement)) this.input.focus()
         }
     }
 
@@ -828,7 +865,7 @@ class FilterCombo extends HTMLElement {
         this.search.focus()
     }
 
-    // Focus moves into the panel, where the keys are handled; the tabs themselves take no keys yet
+    // A click (or Enter, Space) on a tab moves focus into its panel
     handleTabClick(event) {
         const tab = event.target.closest("[role='tab']")
         if (!tab) return
@@ -836,9 +873,50 @@ class FilterCombo extends HTMLElement {
         this.focusTargetOf(tab.dataset.tab)?.focus()
     }
 
-    // No key reaches the table while the popover is open
+    // No key reaches the table while the popover is open. Tab cycles through the stops; an Escape
+    // that no stop handled closes, with focus back to the input
     handlePopoverKeydown(event) {
         event.stopPropagation()
+        if (event.key === "Tab") {
+            event.preventDefault()
+            this.cycleFocus(event.shiftKey ? -1 : 1)
+        } else if (event.key === "Escape" && !event.defaultPrevented) {
+            event.preventDefault()
+            this.closeList()
+        }
+    }
+
+    // Arrows switch the tab at once (automatic activation); ↓ goes into the panel
+    handleTabListKeydown(event) {
+        switch (event.key) {
+            case "ArrowLeft":
+            case "ArrowRight": {
+                const tabs = [...this.tabs]
+                const step = event.key === "ArrowRight" ? 1 : -1
+                const next = tabs[(tabs.indexOf(this.selectedTab) + step + tabs.length) % tabs.length]
+                this.showTab(next.dataset.tab)
+                next.focus()
+                break
+            }
+            case "ArrowDown":
+                this.focusTargetOf(this.activeTab).focus()
+                break
+            case "ArrowUp":
+                break
+            default:
+                return
+        }
+        event.preventDefault()
+    }
+
+    // ↑ back to the editor; Enter and Space toggle natively
+    handleSummaryKeydown(event) {
+        if (event.key === "ArrowUp") {
+            event.preventDefault()
+            this.editor.focus()
+        } else if (event.key === "ArrowDown") {
+            event.preventDefault()
+        }
     }
 
     // Live, like typing in the input. Newlines become spaces: the input cannot hold them
@@ -853,11 +931,29 @@ class FilterCombo extends HTMLElement {
     }
 
     // Enter and Escape close and keep the expression (Escape does not clear here: one key should
-    // not wipe a long expression); the other keys are the textarea's
+    // not wipe a long expression). ↑ with the caret at the start goes to the tabs, ↓ with the caret
+    // at the end to the syntax; elsewhere the arrows move the caret. The first visual line cannot
+    // be detected reliably with wrapped text, so from the middle of it ↑ takes two presses
     handleEditorKeydown(event) {
-        if (event.key !== "Enter" && event.key !== "Escape") return
+        const { selectionStart, selectionEnd, value } = this.editor
+        const collapsed = selectionStart === selectionEnd
+        switch (event.key) {
+            case "Enter":
+            case "Escape":
+                this.closeList()
+                break
+            case "ArrowUp":
+                if (!collapsed || selectionStart !== 0) return
+                this.selectedTab.focus()
+                break
+            case "ArrowDown":
+                if (!collapsed || selectionEnd !== value.length) return
+                this.summary.focus()
+                break
+            default:
+                return
+        }
         event.preventDefault()
-        this.closeList()
     }
 
     // The tooltip's option moves away
@@ -871,16 +967,19 @@ class FilterCombo extends HTMLElement {
         this.renderOptions()
     }
 
-    // Every key stays in the list: none reaches the table while it is open
+    // Focus stays in the search; the list uses a highlight. ↑ without a highlight goes to the tabs
     handleSearchKeydown(event) {
-        event.stopPropagation()
         const last = this.optionElements.length - 1
         switch (event.key) {
             case "ArrowDown":
                 this.setHighlight(Math.min(this._highlightIndex + 1, last))
                 break
             case "ArrowUp":
-                this.setHighlight(Math.max(this._highlightIndex - 1, -1))
+                if (this._highlightIndex < 0) {
+                    this.selectedTab.focus()
+                    break
+                }
+                this.setHighlight(this._highlightIndex - 1)
                 break
             case " ":
                 if (this._highlightIndex < 0) return   // a space in the search
@@ -895,7 +994,6 @@ class FilterCombo extends HTMLElement {
                 this.handleSearchInput()
                 break
             case "Enter":
-            case "Tab":
                 this.closeList()
                 break
             default:
