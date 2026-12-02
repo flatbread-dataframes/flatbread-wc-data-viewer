@@ -1,4 +1,6 @@
 import { splitParts, parseFilterValue, quoteExact, describeFilter } from "../data/filter.js"
+import { TruncationTooltip } from "./truncation-tooltip.js"
+import { tooltipSheet } from "../styles/tooltip.js"
 
 // The value of a ="…" part (the parts the list owns), or null for any other part
 const exactValue = part => {
@@ -56,6 +58,7 @@ class FilterCombo extends HTMLElement {
         this._consumedTerm = null     // the plain term copied into the search; replaced by the first tick
         this._highlightIndex = -1
         this.maxOptions = FilterCombo.defaults.maxOptions
+        this.optionTooltip = new TruncationTooltip(this, { targets: ".option:not(.results) span" })
 
         this.handleInput = this.handleInput.bind(this)
         this.handleKeydown = this.handleKeydown.bind(this)
@@ -65,6 +68,7 @@ class FilterCombo extends HTMLElement {
         this.handlePopoverClick = this.handlePopoverClick.bind(this)
         this.handleSearchInput = this.handleSearchInput.bind(this)
         this.handleSearchKeydown = this.handleSearchKeydown.bind(this)
+        this.handleListScroll = this.handleListScroll.bind(this)
         this.handleTabClick = this.handleTabClick.bind(this)
         this.handlePopoverKeydown = this.handlePopoverKeydown.bind(this)
         this.handleEditorInput = this.handleEditorInput.bind(this)
@@ -95,6 +99,8 @@ class FilterCombo extends HTMLElement {
         this.popover.addEventListener("click", this.handlePopoverClick)
         this.search.addEventListener("input", this.handleSearchInput)
         this.search.addEventListener("keydown", this.handleSearchKeydown)
+        this.list.addEventListener("scroll", this.handleListScroll)
+        this.optionTooltip.addEventListeners()
         this.tabList.addEventListener("click", this.handleTabClick)
         this.popover.addEventListener("keydown", this.handlePopoverKeydown)
         this.editor.addEventListener("input", this.handleEditorInput)
@@ -110,6 +116,8 @@ class FilterCombo extends HTMLElement {
         this.popover.removeEventListener("click", this.handlePopoverClick)
         this.search.removeEventListener("input", this.handleSearchInput)
         this.search.removeEventListener("keydown", this.handleSearchKeydown)
+        this.list.removeEventListener("scroll", this.handleListScroll)
+        this.optionTooltip.removeEventListeners()
         this.tabList.removeEventListener("click", this.handleTabClick)
         this.popover.removeEventListener("keydown", this.handlePopoverKeydown)
         this.editor.removeEventListener("input", this.handleEditorInput)
@@ -122,7 +130,7 @@ class FilterCombo extends HTMLElement {
     }
 
     get popover() {
-        return this.shadowRoot.querySelector("[popover]")
+        return this.shadowRoot.querySelector(".dropdown")
     }
 
     get search() {
@@ -347,7 +355,7 @@ class FilterCombo extends HTMLElement {
                 font-size: 0.75em;
             }
 
-            [popover] {
+            .dropdown {
                 position: fixed;
                 position-anchor: ${this._anchorName};
                 top: anchor(bottom);
@@ -372,7 +380,7 @@ class FilterCombo extends HTMLElement {
                 left: auto;
                 right: anchor(right);
             }
-            [popover]:popover-open {
+            .dropdown:popover-open {
                 display: flex;
                 flex-direction: column;
             }
@@ -510,6 +518,12 @@ class FilterCombo extends HTMLElement {
             .option.highlighted {
                 background: color-mix(in srgb, var(--focus-color) 20%, var(--dv-bg, white));
             }
+            .option span {
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
             .option input[type="checkbox"] {
                 margin: 0;
             }
@@ -525,14 +539,14 @@ class FilterCombo extends HTMLElement {
                 border-top: 1px solid var(--dv-border);
             }
         `)
-        this.shadowRoot.adoptedStyleSheets = [sheet]
+        this.shadowRoot.adoptedStyleSheets = [tooltipSheet, sheet]
         this.shadowRoot.innerHTML = `
             <div class="anchor">
                 <input type="text">
                 <button type="button" class="clear" tabindex="-1">🞨</button>
                 <button type="button" class="trigger" tabindex="-1">▾</button>
             </div>
-            <div popover="auto">
+            <div class="dropdown" popover="auto">
                 <div role="tablist">
                     <button type="button" role="tab" id="values-tab" data-tab="values" aria-controls="values-panel" aria-selected="true" tabindex="-1">Values</button>
                     <button type="button" role="tab" id="expression-tab" data-tab="expression" aria-controls="expression-panel" aria-selected="false" tabindex="-1">Expression</button>
@@ -562,6 +576,7 @@ class FilterCombo extends HTMLElement {
                     </details>
                 </div>
             </div>
+            <div class="truncation-tooltip" popover="manual" aria-hidden="true"></div>
         `
         this.updateAttributes()
     }
@@ -606,6 +621,7 @@ class FilterCombo extends HTMLElement {
         if (!pinned.length && !items.length) {
             nodes.push(this.buildElement("div", "message", this._options.length ? "No matches" : "No values"))
         }
+        this.optionTooltip.hide()   // its option is about to be replaced
         this.list.replaceChildren(...nodes)
         this.optionElements[this._highlightIndex]?.classList.add("highlighted")
 
@@ -799,6 +815,7 @@ class FilterCombo extends HTMLElement {
             this.requestOptions()
         } else {
             this._consumedTerm = null
+            this.optionTooltip.hide()
         }
     }
 
@@ -841,6 +858,11 @@ class FilterCombo extends HTMLElement {
         if (event.key !== "Enter" && event.key !== "Escape") return
         event.preventDefault()
         this.closeList()
+    }
+
+    // The tooltip's option moves away
+    handleListScroll() {
+        this.optionTooltip.hide()
     }
 
     handleSearchInput() {

@@ -5,7 +5,8 @@ import { ScrollManager } from "./scroll-manager.js"
 import { ClickHandler } from "./click-handler.js"
 import { ColumnSizer } from "./column-sizer.js"
 import { RowWindow } from "./row-window.js"
-import { CellTooltip } from "./cell-tooltip.js"
+import { TruncationTooltip } from "../truncation-tooltip.js"
+import { TRUNCATABLE_CELLS } from "./cell-layout.js"
 import { ColumnResizer } from "./column-resizer.js"
 
 
@@ -18,7 +19,14 @@ export class DataTable extends HTMLElement {
         this.clickHandler = new ClickHandler(this)
         this.columnSizer = new ColumnSizer(this)
         this.rowWindow = new RowWindow(this)
-        this.cellTooltip = new CellTooltip(this)
+        // Truncated cells: truncate mode, or a text column a user narrowed below its content. A column
+        // is only narrowed in no-wrap mode: in truncate and wrap mode the content width of a text
+        // column is its header width, which is also its minimum (so wrapped cells get no tooltip)
+        this.cellTooltip = new TruncationTooltip(this, {
+            targets: `tbody tr[data-view-row] > ${TRUNCATABLE_CELLS}`,
+            isActiveFor: cell => this.options?.cellLayout === "truncate"
+                || this.columnSizer.isNarrowed(Number(cell.dataset.col)),
+        })
         this.columnResizer = new ColumnResizer(this)
 
         this.handleKeydown = this.handleKeydown.bind(this)
@@ -160,7 +168,7 @@ export class DataTable extends HTMLElement {
                 <thead>${this._tableBuilder.buildThead()}</thead>
                 <tbody tabindex="-1"></tbody>
             </table>
-            <div class="cell-tooltip" popover="manual" aria-hidden="true"></div>
+            <div class="truncation-tooltip" popover="manual" aria-hidden="true"></div>
         `
         this.syncControls()
 
