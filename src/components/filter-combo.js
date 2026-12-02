@@ -113,12 +113,11 @@ class FilterCombo extends HTMLElement {
         return splitParts(this.value).map(exactValue).filter(value => value !== null)
     }
 
-    // The values the list offers for the search, dimmed ones excluded: what "Select all" acts on
+    // The values the list shows for the search, dimmed ones included: what "Select all" acts on
     get results() {
-        if (!this._options || !this._layout) return []
-        const present = new Set(this._options.map(String))
+        if (!this._layout) return []
         const { pinned, items } = this._layout
-        return [...pinned.filter(text => present.has(text)), ...items]
+        return [...pinned, ...items]
     }
 
     // Not every match is rendered: "Select all" can only deselect then
@@ -374,13 +373,18 @@ class FilterCombo extends HTMLElement {
     }
 
     // With an empty search, ticked values are pinned on top (dimmed when not in the options);
-    // with a search, only matches, ticked ones in place
+    // with a search, only matches, ticked ones in place and dimmed ones pinned (they have no place)
     layoutOptions() {
         if (!this._options) return
         const texts = [...new Set(this._options.map(String))]
         const search = this.search.value.trim().toLowerCase()
         if (search) {
-            this._layout = { pinned: [], items: texts.filter(text => text.toLowerCase().includes(search)) }
+            const matches = text => text.toLowerCase().includes(search)
+            const present = new Set(texts)
+            this._layout = {
+                pinned: this.selectedValues.filter(text => !present.has(text) && matches(text)),
+                items: texts.filter(matches),
+            }
             return
         }
         const selected = new Set(this.selectedValues)
@@ -405,7 +409,7 @@ class FilterCombo extends HTMLElement {
         nodes.push(...pinned.map(text => this.buildOption(text, selected.has(text), !present.has(text))))
         if (pinned.length && shown.length) nodes.push(this.buildElement("div", "separator"))
         nodes.push(...shown.map(text => this.buildOption(text, selected.has(text), false)))
-        if (!pinnedPresent && !items.length) {
+        if (!pinned.length && !items.length) {
             nodes.push(this.buildElement("div", "message", this._options.length ? "No matches" : "No values"))
         }
         this.list.replaceChildren(...nodes)
