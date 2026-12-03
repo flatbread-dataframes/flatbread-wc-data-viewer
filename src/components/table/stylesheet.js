@@ -10,12 +10,15 @@ export class Stylesheet {
         // Text columns a user narrowed below their content; written by updateNarrowedColumns
         this._narrowedSheet = new CSSStyleSheet()
         this._narrowed = ""
+        // The cells a click with a modifier would send; written by updateExtractTarget
+        this._extractSheet = new CSSStyleSheet()
+        this._extractRule = ""
     }
 
     // MARK: setup
     setupStyles() {
         this._componentSheet = this.getIntegratedStyleSheet()
-        this.dataTable.shadowRoot.adoptedStyleSheets = [baseSheet, tooltipSheet, this._componentSheet, this._narrowedSheet]
+        this.dataTable.shadowRoot.adoptedStyleSheets = [baseSheet, tooltipSheet, this._componentSheet, this._narrowedSheet, this._extractSheet]
     }
 
     // MARK: get/set
@@ -272,7 +275,7 @@ export class Stylesheet {
                 }
             `,
             hoverEffect: `
-                tbody tr:not(.spacer):hover :where(td, th:not(.group)) {
+                :host(:not([extracting])) tbody tr:not(.spacer):hover :where(td, th:not(.group)) {
                     background-color: var(--dv-hover);
                 }
             `,
@@ -374,6 +377,22 @@ export class Stylesheet {
                 overflow: hidden;
                 text-overflow: ellipsis;
             }`).join(""))
+    }
+
+    // The cells a click with a modifier would send (see ExtractionHighlight). The row hover is off
+    // meanwhile (hoverEffect); :host lifts the rules above the row focus. Filter cells carry data-col
+    // and spacer cells data-level but send nothing, group cells are left out of a row as from the hover.
+    // Rewritten only when the target changes: called on every pointerover and key repeat
+    updateExtractTarget(target) {
+        const selector = target && {
+            row: `tbody tr[data-view-row="${target.viewRow}"] > :where(td, th:not(.group))`,
+            level: `tbody tr[data-view-row] > th[data-level="${target.level}"]`,
+            column: `:is(td, .columns-row th)[data-col="${target.viewCol}"]`,
+        }[target.kind]
+        const rule = selector ? `:host ${selector} { background-color: var(--dv-extract); }` : ""
+        if (rule === this._extractRule) return
+        this._extractRule = rule
+        this._extractSheet.replaceSync(rule)
     }
 
     updateTheadOffset() {

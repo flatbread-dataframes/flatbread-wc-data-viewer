@@ -50,6 +50,7 @@ data-viewer {
     --cursor: pointer;
     --border-color: currentColor;
     --axes-width: 2px;
+    --extract-color: Highlight;   /* the row or column a Shift or Ctrl+click sends, while the key is held */
 }
 ```
 

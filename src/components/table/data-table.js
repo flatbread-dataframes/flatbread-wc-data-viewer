@@ -8,6 +8,7 @@ import { RowWindow } from "./row-window.js"
 import { TruncationTooltip } from "../truncation-tooltip.js"
 import { TRUNCATABLE_CELLS } from "./cell-layout.js"
 import { ColumnResizer } from "./column-resizer.js"
+import { ExtractionHighlight } from "./extraction-highlight.js"
 
 
 export class DataTable extends HTMLElement {
@@ -28,6 +29,7 @@ export class DataTable extends HTMLElement {
                 || this.columnSizer.isNarrowed(Number(cell.dataset.col)),
         })
         this.columnResizer = new ColumnResizer(this)
+        this.extractionHighlight = new ExtractionHighlight(this)
 
         this.handleKeydown = this.handleKeydown.bind(this)
         this.handleTheadFocusIn = this.handleTheadFocusIn.bind(this)
@@ -67,6 +69,7 @@ export class DataTable extends HTMLElement {
         this.scrollManager.addEventListeners()
         this.cellTooltip.addEventListeners()
         this.columnResizer.addEventListeners()
+        this.extractionHighlight.addEventListeners()
         WheelHandlerMixin.addWheelHandling.call(this)
     }
 
@@ -82,6 +85,7 @@ export class DataTable extends HTMLElement {
         this.scrollManager.removeEventListeners()
         this.cellTooltip.removeEventListeners()
         this.columnResizer.removeEventListeners()
+        this.extractionHighlight.removeEventListeners()
         WheelHandlerMixin.removeWheelHandling.call(this)
     }
 
@@ -266,6 +270,14 @@ export class DataTable extends HTMLElement {
             ? preview.width < this.columnSizer.contentWidth(iloc)
             : this.columnSizer.isNarrowed(iloc))
         this._stylesheet.updateNarrowedColumns(ilocs)
+    }
+
+    // MARK: extraction
+    // The cells a click with Shift or Ctrl/Cmd would send (ExtractionHighlight); null clears.
+    // The extracting attribute switches the row hover off meanwhile, so only the target is highlighted
+    highlightExtraction(target) {
+        this.toggleAttribute("extracting", target !== null)
+        this._stylesheet?.updateExtractTarget(target)
     }
 
     // MARK: handlers

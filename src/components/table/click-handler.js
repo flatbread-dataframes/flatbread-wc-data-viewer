@@ -80,32 +80,39 @@ export class ClickHandler {
     }
 
     handleDataExtractionClick(event) {
-        const cell = event.target.closest("th, td")
-        if (!cell) return
+        const target = this.extractionTarget(event.target, this.modifiersOf(event))
+        if (target?.kind === "row") this.dispatchRowData(target.viewRow)
+        if (target?.kind === "level") this.dispatchIndexColumnData(target.level)
+        if (target?.kind === "column") this.dispatchColumnData(target.viewCol)
+    }
+
+    // The modifiers of a data extraction click: Shift for a row, Ctrl/Cmd for a column
+    modifiersOf(event) {
+        return { row: event.shiftKey, column: this.isColumnModifier(event) }
+    }
+
+    // What a click on element with these modifiers sends: { kind: "row", viewRow },
+    // { kind: "level", level } or { kind: "column", viewCol }; null for nothing.
+    // Also read by ExtractionHighlight, so the highlight shows what the click sends.
+    // The controls handleClick leaves to themselves send nothing.
+    extractionTarget(element, { row, column }) {
+        if (element.closest(".resize-handle, sort-button, .hide-button, .filter-row, .spacer")) return null
+        const cell = element.closest("th, td")
+        if (!cell) return null
 
         const tr = cell.closest("tr")
         const isInBody = tr.closest("tbody") !== null
 
-        if (event.shiftKey && isInBody) {
-            this.dispatchRowData(Number(tr.dataset.viewRow))
-            return
+        if (row && isInBody) return { kind: "row", viewRow: Number(tr.dataset.viewRow) }
+        if (!column) return null
+
+        if (isInBody && cell.tagName === "TH") {
+            const level = parseInt(cell.dataset.level)
+            if (!isNaN(level)) return { kind: "level", level }
         }
 
-        if (this.isColumnModifier(event)) {
-            if (isInBody && cell.tagName === "TH") {
-                const level = parseInt(cell.dataset.level)
-                if (!isNaN(level)) {
-                    this.dispatchIndexColumnData(level)
-                    return
-                }
-            }
-
-            const viewCol = this.getColumnIndex(cell)
-            if (viewCol !== -1) {
-                this.dispatchColumnData(viewCol)
-                return
-            }
-        }
+        const viewCol = this.getColumnIndex(cell)
+        return viewCol === -1 ? null : { kind: "column", viewCol }
     }
 
     handleRecordViewClick(event) {

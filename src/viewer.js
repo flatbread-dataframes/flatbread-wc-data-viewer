@@ -22,6 +22,7 @@ viewerSheet.replaceSync(`
         --dv-hover: color-mix(in srgb, var(--dv-bg) 90%, currentColor 5%);
         --dv-border: var(--border-color, color-mix(in srgb, var(--dv-bg) 90%, currentColor 70%));
         --focus-color: color-mix(in srgb, var(--dv-bg) 90%, currentColor 50%);
+        --dv-extract: color-mix(in srgb, var(--extract-color, Highlight) 30%, var(--dv-bg));
 
         display: grid;
         grid-template-areas:
