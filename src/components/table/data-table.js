@@ -20,13 +20,14 @@ export class DataTable extends HTMLElement {
         this.clickHandler = new ClickHandler(this)
         this.columnSizer = new ColumnSizer(this)
         this.rowWindow = new RowWindow(this)
-        // Truncated cells: truncate mode, or a text column a user narrowed below its content. A column
-        // is only narrowed in no-wrap mode: in truncate and wrap mode the content width of a text
-        // column is its header width, which is also its minimum (so wrapped cells get no tooltip)
+        // Truncated cells: truncate mode, or a text column a user narrowed below its values (only in
+        // no-wrap mode, see ColumnSizer.isNarrowed: wrapped cells get no tooltip). Column labels
+        // truncate in a column narrowed below its label, in every layout; show() checks the overflow.
         this.cellTooltip = new TruncationTooltip(this, {
-            targets: `tbody tr[data-view-row] > ${TRUNCATABLE_CELLS}`,
-            isActiveFor: cell => this.options?.cellLayout === "truncate"
-                || this.columnSizer.isNarrowed(Number(cell.dataset.col)),
+            targets: `tbody tr[data-view-row] > ${TRUNCATABLE_CELLS}, thead .columns-row .label`,
+            isActiveFor: target => target.matches(".label")
+                || this.options?.cellLayout === "truncate"
+                || this.columnSizer.isNarrowed(Number(target.dataset.col)),
         })
         this.columnResizer = new ColumnResizer(this)
         this.extractionHighlight = new ExtractionHighlight(this)
@@ -264,10 +265,10 @@ export class DataTable extends HTMLElement {
         this.updateNarrowedColumns({ iloc, width })
     }
 
-    // Text columns narrower than their content truncate; preview: { iloc, width } of a column being dragged
+    // Text columns narrower than their values truncate; preview: { iloc, width } of a column being dragged
     updateNarrowedColumns(preview = null) {
         const ilocs = this.view.columns.ilocs.filter(iloc => iloc === preview?.iloc
-            ? preview.width < this.columnSizer.contentWidth(iloc)
+            ? preview.width < this.columnSizer.valueWidth(iloc)
             : this.columnSizer.isNarrowed(iloc))
         this._stylesheet.updateNarrowedColumns(ilocs)
     }

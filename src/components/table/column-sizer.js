@@ -1,6 +1,9 @@
 import { distributeExcess } from "../../build/column-widths.js"
 import { isTruncatable } from "./cell-layout.js"
 
+// Characters of a column label that stay visible when a user narrows the column below its label
+const LABEL_MIN_CHARS = 3
+
 // Computes the fixed column widths of the table from the rendered thead
 // and the value widths measured over the full dataset.
 // Columns in table order: index levels, record view icon, data columns.
@@ -11,8 +14,9 @@ export class ColumnSizer {
         this._iconWidth = 0
         // Widths of the last measure, in table order
         this._widths = []
-        // Per column of the last measure, in table order: content width (widest of header and values,
-        // before group label excess) and minimum width for a user width
+        // Per column of the last measure, in table order: value width, content width (widest of
+        // header and values, before group label excess) and minimum width for a user width
+        this._values = []
         this._contents = []
         this._minimums = []
         // User widths per override key (see keyOf), for the ColumnWidths object they were set on
@@ -48,21 +52,25 @@ export class ColumnSizer {
     measure(remeasure = false) {
         if (remeasure || !this.columnWidths.isMeasured) this.measureFonts()
 
-        const { leaves, spans } = this.measureHeaders()
-        const values = this.measureValues()
-        this._contents = leaves.map((width, i) => Math.max(width, values[i]))
-        this._minimums = this.measureMinimums(leaves)
+        const { leaves, labels, spans } = this.measureHeaders()
+        this._values = this.measureValues()
+        this._contents = leaves.map((width, i) => Math.max(width, this._values[i]))
+        this._minimums = this.measureMinimums(labels)
         // User widths come after the excess: narrowing the last leaf of a group clips the group label
         return this._widths = distributeExcess(this._contents, spans)
             .map((width, i) => this.userWidthAt(i) ?? width)
     }
 
-    // Text columns can be narrowed to their header, other columns not below their content
-    measureMinimums(leaves) {
+    // Data columns can be narrowed until their label shows LABEL_MIN_CHARS characters and an ellipsis
+    // (labels: header widths at that point); text columns down to there, other columns also not below
+    // their values. Index levels and the record view icon keep their content width.
+    measureMinimums(labels) {
         const nIndex = this.indexCount
         return this._contents.map((width, i) => {
             if (i < nIndex) return width
-            return isTruncatable(this.view.columns.attrs[i - nIndex].dtype) ? leaves[i] : width
+            return isTruncatable(this.view.columns.attrs[i - nIndex].dtype)
+                ? labels[i]
+                : Math.max(labels[i], this._values[i])
         })
     }
 
@@ -121,9 +129,10 @@ export class ColumnSizer {
         return this._widths[this.indexCount + iloc]
     }
 
-    // After measure(): the width a data column needs for its header and values (before group label excess)
-    contentWidth(iloc) {
-        return this._contents[this.indexCount + iloc]
+    // After measure(): the width a data column needs for its values, padding included (0 for text
+    // columns in truncate and wrap mode: their values do not set the width)
+    valueWidth(iloc) {
+        return this._values[this.indexCount + iloc]
     }
 
     // After measure(): the narrowest width a user can give a data column
@@ -131,9 +140,11 @@ export class ColumnSizer {
         return this._minimums[this.indexCount + iloc]
     }
 
-    // After measure(): whether a data column is narrower than its content (only text columns can be)
+    // After measure(): whether a data column is narrower than its values, i.e. its values truncate.
+    // Only text columns in no-wrap mode can be: other columns have their values as minimum, and in
+    // truncate and wrap mode text values do not count. A header narrower than its label truncates by itself.
     isNarrowed(iloc) {
-        return this.widthOf(iloc) < this.contentWidth(iloc)
+        return this.widthOf(iloc) < this.valueWidth(iloc)
     }
 
     // Fonts are read from the first rendered row; without rows there is nothing to measure yet
@@ -145,9 +156,12 @@ export class ColumnSizer {
         this.columnWidths.measure({ cell: fontOf(cell), index: fontOf(index) })
     }
 
+    // leaves: widths of the single-column header cells at their full label; labels: widths of the data
+    // column headers with their label truncated to LABEL_MIN_CHARS characters (see headerWidths)
     measureHeaders() {
         const nIndex = this.indexCount
         const leaves = Array(nIndex + this.view.columns.length).fill(0)
+        const labels = Array(nIndex + this.view.columns.length).fill(0)
         const spans = []
 
         // a data row: the spacers have an icon cell without a button
@@ -160,7 +174,9 @@ export class ColumnSizer {
             let start = 0
             for (const th of row.cells) {
                 const count = th.colSpan
-                const width = requiredWidth(th)
+                const header = th.matches(".columns-row th[data-col]") ? headerWidths(th) : null
+                const width = header?.full ?? requiredWidth(th)
+                if (header) labels[start] = header.truncated
                 if (count === 1) {
                     leaves[start] = Math.max(leaves[start], width)
                 } else if (start + count === nIndex) {
@@ -172,7 +188,7 @@ export class ColumnSizer {
                 start += count
             }
         }
-        return { leaves, spans }
+        return { leaves, labels, spans }
     }
 
     // Value widths plus cell padding and borders, read from the thead cells of the same column
@@ -245,6 +261,41 @@ function fontOf(element) {
 function requiredWidth(cell) {
     const content = cell.firstElementChild?.getBoundingClientRect().width ?? 0
     return Math.ceil(content + horizontalExtra(cell))
+}
+
+// A data column header at its full label and with the label cut to LABEL_MIN_CHARS characters plus an
+// ellipsis (its full width when not longer). The label shrinks with a narrowed column, so its text
+// is measured with a Range: the text keeps its laid-out width when the label clips it.
+function headerWidths(th) {
+    const label = th.querySelector(".label")
+    const text = label.firstChild
+    if (text?.nodeType !== Node.TEXT_NODE) {
+        const width = requiredWidth(th)
+        return { full: width, truncated: width }
+    }
+    const shown = th.firstElementChild.getBoundingClientRect().width - label.getBoundingClientRect().width
+    const textWidth = rangeWidth(text, text.length)
+    // in UTF-16 code units, as Range offsets are, without splitting a character
+    const prefixLength = [...text.data].slice(0, LABEL_MIN_CHARS).join("").length
+    const extra = horizontalExtra(th)
+    const full = Math.ceil(shown + textWidth + extra)
+    if (prefixLength === text.length) return { full, truncated: full }
+    const truncated = Math.ceil(shown + rangeWidth(text, prefixLength) + ellipsisWidth(label) + extra)
+    return { full, truncated: Math.min(full, truncated) }
+}
+
+function rangeWidth(text, end) {
+    const range = document.createRange()
+    range.setStart(text, 0)
+    range.setEnd(text, end)
+    return range.getBoundingClientRect().width
+}
+
+const context = document.createElement("canvas").getContext("2d")
+
+function ellipsisWidth(element) {
+    context.font = fontOf(element)
+    return context.measureText("\u2026").width
 }
 
 function horizontalPadding(cell) {

@@ -195,6 +195,18 @@ export class Stylesheet {
             thead .columns-row th[data-col] {
                 position: relative;
             }
+            /* a column narrowed below its label: the label truncates, the buttons keep their size */
+            thead .columns-row th[data-col] > span {
+                max-width: 100%;
+            }
+            thead .columns-row th[data-col] .label {
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            thead .columns-row th[data-col] :where(sort-button, .hide-button) {
+                flex-shrink: 0;
+            }
             .resize-handle {
                 position: absolute;
                 top: 0;
