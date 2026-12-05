@@ -191,9 +191,16 @@ export class Stylesheet {
             }
 
             /* column resizing (ColumnResizer): a handle at the right edge of a data column header,
-               with a guide line down to the last visible row while hovered or dragged */
+               with a guide line down to the last visible row while hovered or dragged.
+               The column labels span the index labels row too (their handle reaches down to the filters);
+               they stay in the columns row. Its level name keeps that row one label high when it is empty:
+               a label is one line (1lh) or its buttons (1rem). */
             thead .columns-row th[data-col] {
                 position: relative;
+                vertical-align: top;
+            }
+            thead .columns-row th.columnLevelNameLabel > span {
+                min-height: max(1lh, 1rem);
             }
             /* a column narrowed below its label: the label truncates, the buttons keep their size */
             thead .columns-row th[data-col] > span {
@@ -298,7 +305,8 @@ export class Stylesheet {
             `,
             indexBorder: `
                 tbody tr th:last-of-type,
-                thead th:has(+ [index-edge]) {
+                thead th:has(+ [index-edge]),
+                thead .index-labels-row th:last-child {
                     border-right: var(--axes-width, 2px) solid color-mix(in srgb, var(--border-color, currentColor) 75%, transparent);
                 }
             `,

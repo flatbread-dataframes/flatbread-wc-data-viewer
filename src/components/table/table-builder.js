@@ -80,9 +80,11 @@ export class TableBuilder {
         const isIndexEdge = iloc === 0
         const isGroupEdge = this.dataViewer.view.columns.edges.slice(1).includes(iloc)
 
+        // rowspan: the label also covers the index labels row, so its resize handle reaches down to the filters
         return `<th
             data-col="${iloc}"
             data-groups="${groups}"
+            rowspan="2"
             ${isIndexEdge ? ' index-edge' : ''}
             ${isGroupEdge ? ' group-edge' : ''}
             class="columnFilter"
@@ -91,17 +93,10 @@ export class TableBuilder {
         </th>`
     }
 
+    // Only the index level names: the column labels above span this row (buildColumnLabel)
     buildIndexLabelRow() {
         const indexLevelNameLabels = this.buildIndexLevelNameLabels()
-        const emptyCells = this.dataViewer.view.columns.ilocs.map(iloc => {
-            const isIndexEdge = iloc === 0
-            const isGroupEdge = this.dataViewer.view.columns.edges.slice(1).includes(iloc)
-            return `<th
-                ${isIndexEdge ? " index-edge" : ""}
-                ${isGroupEdge ? " group-edge" : ""}
-            ></th>`
-        })
-        return `<tr class="index-labels-row" aria-rowindex="${this.headerRowCount - 1}">${indexLevelNameLabels.join("")}${emptyCells.join("")}</tr>`
+        return `<tr class="index-labels-row" aria-rowindex="${this.headerRowCount - 1}">${indexLevelNameLabels.join("")}</tr>`
     }
 
     buildFilterRow() {
@@ -152,9 +147,11 @@ export class TableBuilder {
         const isIndexEdge = iloc === 0
         const isGroupEdge = this.dataViewer.view.columns.edges.slice(1).includes(iloc)
 
+        // rowspan: the label also covers the index labels row, so its resize handle reaches down to the filters
         return `<th
             data-col="${iloc}"
             data-groups="${groups}"
+            rowspan="2"
             ${isIndexEdge ? ' index-edge' : ''}
             ${isGroupEdge ? ' group-edge' : ''}
         >
