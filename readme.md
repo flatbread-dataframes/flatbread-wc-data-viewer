@@ -64,14 +64,14 @@ Events identify rows and columns by their label and their position in the data, 
 
 A level is identified the same way: `{ loc: name, iloc: level }` (`loc` is `null` for an unnamed level). A group (an upper level of a multi-index) has only `loc`, its leading part of the tuple, since the rows or columns in a group need not be adjacent in the data.
 
-`value` is the raw value from the data and `text` is the text as shown (formatted).
+`value` is the raw value from the data and `text` is the text as shown (formatted). `values` and `texts` in `row-data` and `column-data` are their counterparts.
 
 | Event | When | `detail` |
 |---|---|---|
 | `data-changed` | Data loaded or updated | The `Data` object |
 | `cell-click` | Click on a cell | `{ source, value, text, ... }`, see below |
-| `row-data` | Shift+click on a row | `{ row, columns, values }` |
-| `column-data` | Ctrl+click on a column | `{ column, dtype, rows, values }`; on an index level `{ level, dtype, rows, values }` |
+| `row-data` | Shift+click on a row | `{ row, columns, values, texts }` |
+| `column-data` | Ctrl+click on a column | `{ column, dtype, rows, values, texts }`; on an index level `{ level, dtype, rows, values, texts }` |
 | `field-click` | Click on a field in the record view | `{ source, value, text, dtype, row, column }` |
 
 `cell-click` by `source`:
@@ -83,7 +83,7 @@ A level is identified the same way: `{ loc: name, iloc: level }` (`loc` is `null
 | `"column"` | A column label | `column`; a group label has `column: { loc }` and `level` |
 | `"index-name"`, `"column-name"` | A level name | `level` |
 
-`row-data` and `column-data` hold what is shown: the visible columns and the rows under the current filters, in the order on screen. `columns` and `rows` are the identities of the entries in `values`, in the same order. In `field-click`, `value` and `text` are those of the field's value, also when its label is clicked (`source`: `"field-label"` or `"field-value"`).
+`row-data` and `column-data` hold what is shown: the visible columns and the rows under the current filters, in the order on screen. `columns` and `rows` are the identities of the entries in `values` and `texts`, in the same order. In `field-click`, `value` and `text` are those of the field's value, also when its label is clicked (`source`: `"field-label"` or `"field-value"`).
 
 ## API
 

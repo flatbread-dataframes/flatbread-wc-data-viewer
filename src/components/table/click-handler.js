@@ -253,10 +253,12 @@ export class ClickHandler {
     // The cells as shown (hidden columns and filtered rows are left out), each with its identity
     dispatchRowData(viewRow) {
         const view = this.dataTable.view
+        const values = view.valuesSlice(viewRow, viewRow + 1)[0]
         const rowData = {
             row: view.index.entry(viewRow),
             columns: view.columns.entries(),
-            values: view.valuesSlice(viewRow, viewRow + 1)[0],
+            values,
+            texts: this.formatValues(values, i => view.columns.attrs[i]),
         }
 
         this.dataTable.dispatchEvent(new CustomEvent("row-data", {
@@ -269,11 +271,14 @@ export class ClickHandler {
     dispatchIndexColumnData(level) {
         const view = this.dataTable.view
         const valueAt = view.valueGetter(levelKey(level))
+        const attrs = view.index.attrs[level]
+        const values = view.index.sourceIlocs.map(valueAt)
         const indexData = {
             level: view.index.levelEntry(level),
-            dtype: view.index.attrs[level]?.dtype ?? null,
+            dtype: attrs?.dtype ?? null,
             rows: view.index.entries(),
-            values: view.index.sourceIlocs.map(valueAt),
+            values,
+            texts: this.formatValues(values, () => attrs),
         }
 
         this.dataTable.dispatchEvent(new CustomEvent("column-data", {
@@ -288,11 +293,14 @@ export class ClickHandler {
         const view = this.dataTable.view
         const column = view.columns.entry(viewCol)
         const valueAt = view.valueGetter(columnKey(column.iloc))
+        const attrs = view.columns.attrs[viewCol]
+        const values = view.index.sourceIlocs.map(valueAt)
         const columnData = {
             column,
-            dtype: view.columns.attrs[viewCol]?.dtype ?? null,
+            dtype: attrs?.dtype ?? null,
             rows: view.index.entries(),
-            values: view.index.sourceIlocs.map(valueAt),
+            values,
+            texts: this.formatValues(values, () => attrs),
         }
 
         this.dataTable.dispatchEvent(new CustomEvent("column-data", {
@@ -300,6 +308,15 @@ export class ClickHandler {
             bubbles: true,
             composed: true
         }))
+    }
+
+    // The values as shown: formatted as the table formats them (see TableBuilder.buildCell)
+    formatValues(values, attrsAt) {
+        const { formatter } = this.dataTable.dataViewer
+        return values.map((value, i) => {
+            const { dtype, formatOptions } = attrsAt(i) ?? {}
+            return String(formatter.formatValue(value, dtype, formatOptions))
+        })
     }
 
     // View iloc of a column header, filter or value cell; -1 for other cells
