@@ -8,7 +8,17 @@
 </div>
 
 <script type="module">
-await import("https://flatbread-dataframes.github.io/flatbread-wc-data-viewer/src/viewer.js")
+// The newest release within js_version, resolved to an exact version so all modules come from one release
+const REPO = "flatbread-dataframes/flatbread-wc-data-viewer"
+const resolveViewerUrl = async () => {
+  const override = {{ viewer_url | tojson }}
+  if (override) return override
+  const response = await fetch(`https://data.jsdelivr.com/v1/packages/gh/${REPO}/resolved?specifier={{ js_version }}`)
+  const { version } = await response.json()
+  return `https://cdn.jsdelivr.net/gh/${REPO}@${version}/src/viewer.js`
+}
+// a viewer rendered earlier in this page already defined the element
+if (!customElements.get("flatbread-data-viewer")) await import(await resolveViewerUrl())
 
 // The payload is base64-encoded gzipped JSON (see ViewAccessor.get_payload)
 const fromBase64 = base64 => {

@@ -10,6 +10,11 @@ from jinja2 import Environment, FileSystemLoader
 # gzip level for the notebook payload: 6 is about as small as 9 at less than half the time
 COMPRESS_LEVEL = 6
 
+# major version of the data-viewer JS this accessor works with; the template loads its newest release
+JS_VERSION = "1"
+# load the JS from here instead, e.g. the GitHub Pages build of main while working on the JS
+VIEWER_URL = None
+
 
 class ViewAccessor:
     """Pandas accessor for rendering DataFrames and Series in the data-viewer component.
@@ -169,7 +174,12 @@ class ViewAccessor:
             viewer_id = f"viewer-{uuid.uuid4()}"
 
             template = self._jinja_env.get_template("viewer.jinja.html")
-            return template.render(viewer_id=viewer_id, payload=self.get_payload())
+            return template.render(
+                viewer_id=viewer_id,
+                payload=self.get_payload(),
+                js_version=JS_VERSION,
+                viewer_url=VIEWER_URL,
+            )
         except Exception as e:
             return f"<div style='color: red;'>Error rendering data viewer: {e}</div>"
 

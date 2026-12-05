@@ -37,8 +37,16 @@ operations, but not pickling or parquet serialization.
 ## Jupyter integration
 
 In Jupyter, `df.viewer` renders an interactive `<data-viewer>`
-inline. The web component is loaded from GitHub Pages, so an
-internet connection is required.
+inline. The web component is loaded from jsDelivr: the newest 1.x
+release of the JS, so an internet connection is required.
+
+To load the JS from elsewhere, for instance the GitHub Pages build of
+`main` while working on the JS, set `VIEWER_URL` on the accessor module:
+
+```python
+import flatbread_dataviewer.accessor as accessor
+accessor.VIEWER_URL = "https://flatbread-dataframes.github.io/flatbread-wc-data-viewer/src/viewer.js"
+```
 
 Built-in clipboard behavior:
 - Click a cell or record field → copies value
