@@ -1,0 +1,63 @@
+# Publishes the Python package to PyPI when a GitHub release with a py-v* tag is published.
+# JS releases (v* tags) need no workflow: jsDelivr serves them from the tag.
+name: publish
+
+on:
+  release:
+    types: [published]
+
+jobs:
+  build:
+    if: startsWith(github.event.release.tag_name, 'py-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: python
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: false
+      - name: Check that the tag matches the package version
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          if [ "$TAG" != "py-v$version" ]; then
+            echo "::error::tag $TAG does not match version $version in pyproject.toml"
+            exit 1
+          fi
+      - run: uv build
+      - name: Smoke test the wheel
+        run: |
+          uv run --isolated --no-project --with dist/*.whl python -c '
+          import pandas as pd
+          import flatbread_dataviewer
+          html = pd.DataFrame({"a": [1]}).viewer._repr_html_()
+          assert "flatbread-data-viewer" in html, html
+          '
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: python/dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - run: uv publish
