@@ -174,7 +174,7 @@ export class DataTable extends HTMLElement {
                 <thead>${this._tableBuilder.buildThead()}</thead>
                 <tbody tabindex="-1"></tbody>
             </table>
-            <div class="truncation-tooltip" popover="manual" aria-hidden="true"></div>
+            ${TruncationTooltip.markup}
         `
         this.syncControls()
 

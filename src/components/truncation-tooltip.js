@@ -1,6 +1,8 @@
 // Shows the full text of an element that is cut off (ellipsis) after a short hover.
 // One popover per host shadow root (.truncation-tooltip, styled by tooltipSheet), anchored to the
 // hovered element. Anchor names are scoped to a shadow root, so every host uses the same name.
+// Long text scrolls: the pointer can move onto a pointer tooltip, which keeps it open.
+// The host renders it with TruncationTooltip.markup.
 // Visual only (aria-hidden): the element itself still holds the full text for screen readers.
 // targets: selector for the elements that can be cut off; isActiveFor(target): whether one can be now.
 // Two sources: the pointer (hover), and the keyboard (showForKeyboard, for a highlight that moves
@@ -31,9 +33,15 @@ export class TruncationTooltip {
         this.hide()
     }
 
+    static markup = `<div class="truncation-tooltip" popover="manual" aria-hidden="true"><div class="text"></div></div>`
+
     // MARK: get/set
     get element() {
         return this.host.shadowRoot.querySelector(".truncation-tooltip")
+    }
+
+    get textElement() {
+        return this.element?.querySelector(".text")
     }
 
     get isOpen() {
@@ -69,7 +77,8 @@ export class TruncationTooltip {
     show(target) {
         const tooltip = this.element
         if (!tooltip || !target.isConnected || target.scrollWidth <= target.clientWidth) return
-        tooltip.textContent = target.textContent
+        this.textElement.textContent = target.textContent
+        this.textElement.scrollTop = 0
         target.style.setProperty("anchor-name", "--truncation-tooltip")
         tooltip.showPopover()
         if (this._source === "pointer") document.addEventListener("keydown", this.handleKeydown, true)
@@ -87,8 +96,10 @@ export class TruncationTooltip {
     }
 
     // MARK: handlers
-    // Moving the pointer elsewhere leaves a keyboard tooltip alone; onto a target, it takes over
+    // Moving the pointer elsewhere leaves a keyboard tooltip alone; onto a target, it takes over.
+    // Onto a pointer tooltip, it stays: its text can be scrolled and selected.
     handlePointerOver(event) {
+        if (this._source === "pointer" && this.element.contains(event.target)) return
         const target = event.target.closest(this.targets)
         if (target === this._target) return
 
@@ -98,8 +109,11 @@ export class TruncationTooltip {
         this.schedule(target, "pointer")
     }
 
+    // Between the target and its tooltip (either way) the tooltip stays
     handlePointerOut(event) {
-        if (this._source === "pointer" && !this._target.contains(event.relatedTarget)) this.hide()
+        if (this._source !== "pointer") return
+        const to = event.relatedTarget
+        if (!this._target.contains(to) && !this.element.contains(to)) this.hide()
     }
 
     handleKeydown(event) {

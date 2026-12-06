@@ -607,8 +607,9 @@ class FilterCombo extends HTMLElement {
                         </dl>
                     </details>
                 </div>
+                <!-- inside the dropdown: a click in the tooltip is a click in the dropdown, not a light dismiss -->
+                ${TruncationTooltip.markup}
             </div>
-            <div class="truncation-tooltip" popover="manual" aria-hidden="true"></div>
         `
         this.updateAttributes()
     }
