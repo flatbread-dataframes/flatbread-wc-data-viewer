@@ -25,6 +25,7 @@ export class ColumnWidths {
         this._columnWidths = this._columnCandidates.map(() => 0)
         this._charWidths = this._columnCandidates.map(() => 0)
         this._indexWidths = this._indexCandidates.map(() => 0)
+        this._chWidth = 0
         this._isMeasured = false
     }
 
@@ -40,6 +41,9 @@ export class ColumnWidths {
             return strings.map(string => context.measureText(string).width)
         }
         const columns = this._columnCandidates.map(strings => measureAll(strings, cell))
+        // the CSS ch unit: the width of "0" in the cell font
+        context.font = cell
+        this._chWidth = context.measureText("0").width
         this._columnWidths = columns.map(widths => Math.max(0, ...widths))
         // average width of a character in the measured strings, for estimating wrapped lines
         this._charWidths = columns.map((widths, col) => {
@@ -57,6 +61,11 @@ export class ColumnWidths {
 
     indexWidth(level) {
         return Math.ceil(this._indexWidths[level]) + 1
+    }
+
+    // Width of a ch in data cells, in px; 0 before measure()
+    get chWidth() {
+        return this._chWidth
     }
 
     // Average px per character of a column's longest values; 0 for a column without values

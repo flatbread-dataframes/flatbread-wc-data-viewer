@@ -20,8 +20,8 @@ export class DataTable extends HTMLElement {
         this.clickHandler = new ClickHandler(this)
         this.columnSizer = new ColumnSizer(this)
         this.rowWindow = new RowWindow(this)
-        // Truncated cells: truncate mode, or a text column a user narrowed below its values (only in
-        // no-wrap mode, see ColumnSizer.isNarrowed: wrapped cells get no tooltip). Column labels
+        // Truncated cells: truncate mode, or a text column narrower than its values, by a user or by the
+        // width cap (only in no-wrap mode, see ColumnSizer.isNarrowed: wrapped cells get no tooltip). Column labels
         // truncate in a column narrowed below its label, in every layout; show() checks the overflow.
         this.cellTooltip = new TruncationTooltip(this, {
             targets: `tbody tr[data-view-row] > ${TRUNCATABLE_CELLS}, thead .columns-row .label`,
@@ -267,9 +267,8 @@ export class DataTable extends HTMLElement {
 
     // Text columns narrower than their values truncate; preview: { iloc, width } of a column being dragged
     updateNarrowedColumns(preview = null) {
-        const ilocs = this.view.columns.ilocs.filter(iloc => iloc === preview?.iloc
-            ? preview.width < this.columnSizer.valueWidth(iloc)
-            : this.columnSizer.isNarrowed(iloc))
+        const ilocs = this.view.columns.ilocs.filter(iloc =>
+            this.columnSizer.isNarrowed(iloc, iloc === preview?.iloc ? preview.width : undefined))
         this._stylesheet.updateNarrowedColumns(ilocs)
     }
 

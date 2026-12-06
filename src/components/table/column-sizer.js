@@ -3,6 +3,11 @@ import { isTruncatable } from "./cell-layout.js"
 
 // Characters of a column label that stay visible when a user narrows the column below its label
 const LABEL_MIN_CHARS = 3
+// Limits of the automatic width of data columns, in ch of the cell font (padding comes on top).
+// Labels and text values count up to MAX_AUTO_CHARS (longer ones truncate); in wrap mode text
+// values count up to WRAP_MIN_CHARS (longer ones wrap). User widths are not limited.
+const MAX_AUTO_CHARS = 60
+const WRAP_MIN_CHARS = 20
 
 // Computes the fixed column widths of the table from the rendered thead
 // and the value widths measured over the full dataset.
@@ -37,9 +42,13 @@ export class ColumnSizer {
         return this.dataTable.shadowRoot
     }
 
-    // Truncate and wrap: text columns are as wide as their header
-    get hasHeaderWidths() {
-        return ["truncate", "wrap"].includes(this.dataTable.options.cellLayout)
+    get cellLayout() {
+        return this.dataTable.options.cellLayout
+    }
+
+    // Truncate: text columns are as wide as their header, their values do not count
+    get ignoresTextValues() {
+        return this.cellLayout === "truncate"
     }
 
     get indexCount() {
@@ -54,7 +63,7 @@ export class ColumnSizer {
 
         const { leaves, labels, spans } = this.measureHeaders()
         this._values = this.measureValues()
-        this._contents = leaves.map((width, i) => Math.max(width, this._values[i]))
+        this._contents = leaves.map((leaf, i) => this.autoWidth(i, leaf, this._values[i], labels[i]))
         this._minimums = this.measureMinimums(labels)
         // User widths come after the excess: narrowing the last leaf of a group clips the group label
         return this._widths = distributeExcess(this._contents, spans)
@@ -68,10 +77,27 @@ export class ColumnSizer {
         const nIndex = this.indexCount
         return this._contents.map((width, i) => {
             if (i < nIndex) return width
-            return isTruncatable(this.view.columns.attrs[i - nIndex].dtype)
+            return this.isTruncatableAt(i - nIndex)
                 ? labels[i]
                 : Math.max(labels[i], this._values[i])
         })
+    }
+
+    // Automatic width of the column at table position i from its full header (leaf), values and
+    // truncated header (label). Data columns: the header and text values up to MAX_AUTO_CHARS (in wrap
+    // mode text values up to WRAP_MIN_CHARS); other values in full, a cut-off number reads as another
+    // number. Never below the minimum. Index levels and the icon: header and values.
+    autoWidth(i, leaf, value, label) {
+        const iloc = i - this.indexCount
+        const ch = this.columnWidths.chWidth
+        if (iloc < 0 || !ch) return Math.max(leaf, value)
+
+        const extra = horizontalExtra(this.headerAt(iloc))
+        const cap = Math.ceil(MAX_AUTO_CHARS * ch + extra)
+        if (!this.isTruncatableAt(iloc)) return Math.max(label, Math.min(leaf, cap), value)
+
+        const text = this.cellLayout === "wrap" ? Math.min(value, Math.ceil(WRAP_MIN_CHARS * ch + extra)) : value
+        return Math.max(label, Math.min(Math.max(leaf, text), cap))
     }
 
     // MARK: user widths
@@ -130,7 +156,7 @@ export class ColumnSizer {
     }
 
     // After measure(): the width a data column needs for its values, padding included (0 for text
-    // columns in truncate and wrap mode: their values do not set the width)
+    // columns in truncate mode: their values do not set the width)
     valueWidth(iloc) {
         return this._values[this.indexCount + iloc]
     }
@@ -140,11 +166,20 @@ export class ColumnSizer {
         return this._minimums[this.indexCount + iloc]
     }
 
-    // After measure(): whether a data column is narrower than its values, i.e. its values truncate.
-    // Only text columns in no-wrap mode can be: other columns have their values as minimum, and in
-    // truncate and wrap mode text values do not count. A header narrower than its label truncates by itself.
-    isNarrowed(iloc) {
-        return this.widthOf(iloc) < this.valueWidth(iloc)
+    // After measure(): whether a data column at width (default: its applied width) is narrower than its
+    // values, i.e. its values truncate. Only text columns in no-wrap mode can be: other columns have
+    // their values as minimum, truncate mode truncates by itself and wrap mode wraps. A user width or
+    // MAX_AUTO_CHARS can make them so. A header narrower than its label truncates by itself.
+    isNarrowed(iloc, width = this.widthOf(iloc)) {
+        return this.cellLayout === "no-wrap" && width < this.valueWidth(iloc)
+    }
+
+    isTruncatableAt(iloc) {
+        return isTruncatable(this.view.columns.attrs[iloc].dtype)
+    }
+
+    headerAt(iloc) {
+        return this.root.querySelector(`thead .columns-row th[data-col="${iloc}"]`)
     }
 
     // Fonts are read from the first rendered row; without rows there is nothing to measure yet
@@ -193,7 +228,7 @@ export class ColumnSizer {
 
     // Value widths plus cell padding and borders, read from the thead cells of the same column
     // (td and th share padding and group-edge borders; the thead is always rendered).
-    // In truncate and wrap mode the values of text columns do not count: the header sets the width.
+    // In truncate mode the values of text columns do not count: the header sets the width.
     measureValues() {
         const nIndex = this.indexCount
         const values = Array(nIndex + this.view.columns.length).fill(0)
@@ -205,9 +240,8 @@ export class ColumnSizer {
         })
         const sourceIlocs = this.view.columns.sourceIlocs
         this.view.columns.ilocs.forEach(iloc => {
-            if (this.hasHeaderWidths && isTruncatable(this.view.columns.attrs[iloc].dtype)) return
-            const header = this.root.querySelector(`thead .columns-row th[data-col="${iloc}"]`)
-            values[nIndex + iloc] = this.columnWidths.columnWidth(sourceIlocs[iloc]) + horizontalExtra(header)
+            if (this.ignoresTextValues && this.isTruncatableAt(iloc)) return
+            values[nIndex + iloc] = this.columnWidths.columnWidth(sourceIlocs[iloc]) + horizontalExtra(this.headerAt(iloc))
         })
         return values
     }
@@ -220,11 +254,10 @@ export class ColumnSizer {
         const nIndex = this.indexCount
         const sourceIlocs = this.view.columns.sourceIlocs
         const columns = this.view.columns.ilocs
-            .filter(iloc => isTruncatable(this.view.columns.attrs[iloc].dtype))
+            .filter(iloc => this.isTruncatableAt(iloc))
             .map(iloc => {
-                const header = this.root.querySelector(`thead .columns-row th[data-col="${iloc}"]`)
                 const col = sourceIlocs[iloc]
-                const width = this._widths[nIndex + iloc] - horizontalExtra(header)
+                const width = this._widths[nIndex + iloc] - horizontalExtra(this.headerAt(iloc))
                 const charWidth = this.columnWidths.charWidth(col)
                 // at least one character per line: a value never takes more lines than characters
                 return { col, charsPerLine: charWidth ? Math.max(1, width / charWidth) : Infinity }
