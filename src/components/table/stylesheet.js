@@ -202,16 +202,17 @@ export class Stylesheet {
             thead .columns-row th.columnLevelNameLabel > span {
                 min-height: max(1lh, 1rem);
             }
-            /* a column narrowed below its label: the label truncates, the buttons keep their size */
-            thead .columns-row th[data-col] > span {
+            /* a column narrowed below its label, or a group label past the width cap (ColumnSizer):
+               the label truncates, the buttons keep their size */
+            thead :is(.columns-row th[data-col], .column-groups-row th[data-group]) > span {
                 max-width: 100%;
             }
-            thead .columns-row th[data-col] .label {
+            thead :is(.columns-row th[data-col], .column-groups-row th[data-group]) .label {
                 min-width: 0;
                 overflow: hidden;
                 text-overflow: ellipsis;
             }
-            thead .columns-row th[data-col] :where(sort-button, .hide-button) {
+            thead :is(.columns-row th[data-col], .column-groups-row th[data-group]) :where(sort-button, .hide-button) {
                 flex-shrink: 0;
             }
             .resize-handle {

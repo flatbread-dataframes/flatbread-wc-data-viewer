@@ -4,7 +4,7 @@ import { isTruncatable } from "./cell-layout.js"
 // Characters of a column label that stay visible when a user narrows the column below its label
 const LABEL_MIN_CHARS = 3
 // Limits of the automatic width of data columns, in ch of the cell font (padding comes on top).
-// Labels and text values count up to MAX_AUTO_CHARS (longer ones truncate); in wrap mode text
+// Labels (group labels too) and text values count up to MAX_AUTO_CHARS (longer ones truncate); in wrap mode text
 // values count up to WRAP_MIN_CHARS (longer ones wrap). User widths are not limited.
 const MAX_AUTO_CHARS = 60
 const WRAP_MIN_CHARS = 20
@@ -89,15 +89,19 @@ export class ColumnSizer {
     // number. Never below the minimum. Index levels and the icon: header and values.
     autoWidth(i, leaf, value, label) {
         const iloc = i - this.indexCount
-        const ch = this.columnWidths.chWidth
-        if (iloc < 0 || !ch) return Math.max(leaf, value)
+        if (iloc < 0 || !this.columnWidths.chWidth) return Math.max(leaf, value)
 
-        const extra = horizontalExtra(this.headerAt(iloc))
-        const cap = Math.ceil(MAX_AUTO_CHARS * ch + extra)
+        const header = this.headerAt(iloc)
+        const cap = this.limitWidth(MAX_AUTO_CHARS, header)
         if (!this.isTruncatableAt(iloc)) return Math.max(label, Math.min(leaf, cap), value)
 
-        const text = this.cellLayout === "wrap" ? Math.min(value, Math.ceil(WRAP_MIN_CHARS * ch + extra)) : value
+        const text = this.cellLayout === "wrap" ? Math.min(value, this.limitWidth(WRAP_MIN_CHARS, header)) : value
         return Math.max(label, Math.min(Math.max(leaf, text), cap))
+    }
+
+    // A width limit of chars ch for a cell, its padding and borders included; after measureFonts()
+    limitWidth(chars, cell) {
+        return Math.ceil(chars * this.columnWidths.chWidth + horizontalExtra(cell))
     }
 
     // MARK: user widths
@@ -218,7 +222,9 @@ export class ColumnSizer {
                     // Spans ending at the record view icon: excess goes to the last index level
                     spans.push({ start, count: count - 1, width: width - leaves[nIndex - 1] })
                 } else {
-                    spans.push({ start, count, width })
+                    // Column group labels are capped as column labels are (see autoWidth); longer ones truncate
+                    const cap = this.columnWidths.chWidth ? this.limitWidth(MAX_AUTO_CHARS, th) : Infinity
+                    spans.push({ start, count, width: Math.min(width, cap) })
                 }
                 start += count
             }

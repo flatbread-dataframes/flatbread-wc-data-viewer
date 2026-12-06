@@ -22,9 +22,10 @@ export class DataTable extends HTMLElement {
         this.rowWindow = new RowWindow(this)
         // Truncated cells: truncate mode, or a text column narrower than its values, by a user or by the
         // width cap (only in no-wrap mode, see ColumnSizer.isNarrowed: wrapped cells get no tooltip). Column labels
-        // truncate in a column narrowed below its label, in every layout; show() checks the overflow.
+        // truncate in a column narrowed below its label, group labels past the width cap or over narrowed
+        // columns, in every layout; show() checks the overflow.
         this.cellTooltip = new TruncationTooltip(this, {
-            targets: `tbody tr[data-view-row] > ${TRUNCATABLE_CELLS}, thead .columns-row .label`,
+            targets: `tbody tr[data-view-row] > ${TRUNCATABLE_CELLS}, thead :is(.columns-row, .column-groups-row) .label`,
             isActiveFor: target => target.matches(".label")
                 || this.options?.cellLayout === "truncate"
                 || this.columnSizer.isNarrowed(Number(target.dataset.col)),
