@@ -165,14 +165,17 @@ export class FlatbreadDataViewer extends HTMLElement {
                     // The record view opens on the focused row, whatever switched the view (Enter, Ctrl+R,
                     // the record view icon or the host)
                     if (this._viewMode === "record") this.dataRecord.recordIndex = this.dataTable.tbodyPosition
+                    // Focus moves along only when it was in the viewer: not when the default view is set on
+                    // connect, nor when a host switches the view while the user is elsewhere
+                    const hadFocus = this.matches(":focus-within")
                     this.render()
-                    this._viewMode === "record" ? this.dataRecord.focus() : this.focusTable()
+                    if (hadFocus) this._viewMode === "record" ? this.dataRecord.focus() : this.focusTable()
                 }
                 return
             // Also called for an src in the markup, before connectedCallback: the only place that loads.
-            // Removing src keeps the data
+            // Removing src keeps the data and cancels a load that is still running
             case "src":
-                if (newValue) this.loadDataFromSrc(newValue)
+                newValue ? this.loadDataFromSrc(newValue) : this._loadController?.abort()
                 return
             case "height":
                 this.options.height = newValue ?? FlatbreadDataViewer.defaults.height
@@ -234,12 +237,16 @@ export class FlatbreadDataViewer extends HTMLElement {
     }
 
     async loadDataFromSrc(src) {
+        // a load that is still running is replaced
+        this._loadController?.abort()
+        const controller = this._loadController = new AbortController()
         try {
-            const response = await fetch(src)
+            const response = await fetch(src, { signal: controller.signal })
             if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`)
             const rawData = await response.json()
             this.data = rawData // This should trigger handleDataChange
         } catch (error) {
+            if (controller.signal.aborted) return
             console.error("Failed to fetch data:", error)
             this.showErrorMessage("Failed to load data")
         }
