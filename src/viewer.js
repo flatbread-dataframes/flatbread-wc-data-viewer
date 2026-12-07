@@ -131,11 +131,6 @@ export class FlatbreadDataViewer extends HTMLElement {
         this.addEventListeners()
         // data set while detached has not been rendered yet
         if (this._renderNeeded) this.render()
-
-        const src = this.getAttribute("src")
-        if (src) {
-            this.loadDataFromSrc(src)
-        }
     }
 
     // The view and the column widths are snapshots of the data; whether connected or not
@@ -174,8 +169,10 @@ export class FlatbreadDataViewer extends HTMLElement {
                     this._viewMode === "record" ? this.dataRecord.focus() : this.focusTable()
                 }
                 return
+            // Also called for an src in the markup, before connectedCallback: the only place that loads.
+            // Removing src keeps the data
             case "src":
-                this.loadDataFromSrc(newValue)
+                if (newValue) this.loadDataFromSrc(newValue)
                 return
             case "height":
                 this.options.height = newValue ?? FlatbreadDataViewer.defaults.height
