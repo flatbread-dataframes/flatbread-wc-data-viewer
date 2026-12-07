@@ -158,16 +158,21 @@ export class View {
     }
 
     // Unique non-null values of a column or index level in the rows that pass every other filter,
-    // so a value list does not narrow itself; ascending in the dtype's order
+    // so a value list does not narrow itself: a Map value → number of those rows, ascending in the dtype's order
     optionValues(key) {
         const filters = new Map(this._filters)
         filters.delete(key)
         const predicate = createPredicate(filters, k => this.valueGetter(k))
         const ilocs = this.data.index.ilocs
-        const values = new Set((predicate ? ilocs.filter(predicate) : ilocs).map(this.valueGetter(key)))
-        values.delete(null)
-        values.delete(undefined)
-        return [...values].sort(createComparator(this.dtypeOf(key), this.locale))
+        const valueAt = this.valueGetter(key)
+        const counts = new Map()
+        for (const iloc of predicate ? ilocs.filter(predicate) : ilocs) {
+            const value = valueAt(iloc)
+            if (value != null) counts.set(value, (counts.get(value) ?? 0) + 1)
+        }
+        // sorting the keys, not [value, count] pairs: about twice as fast with many unique values
+        const sorted = [...counts.keys()].sort(createComparator(this.dtypeOf(key), this.locale))
+        return new Map(sorted.map(value => [value, counts.get(value)]))
     }
 
     // A function data iloc → the key's value in that row

@@ -18,6 +18,16 @@ const plainTerm = expression => {
     return plain ? parts[0] : null
 }
 
+// The list shows text, so 1 and "1" are one option: their counts are summed, the first position is kept
+const mergeByText = counts => {
+    const merged = new Map()
+    for (const [value, count] of counts) {
+        const text = String(value)
+        merged.set(text, (merged.get(text) ?? 0) + count)
+    }
+    return merged
+}
+
 // How a part is read, for the breakdown (see describeFilter)
 const READINGS = {
     contains: pattern => `contains "${pattern}"`,
@@ -53,12 +63,12 @@ class FilterCombo extends HTMLElement {
         this.attachShadow({ mode: "open" })
         this._instanceId = FilterCombo._instanceCount++
         this._anchorName = `--fc-${this._instanceId}`
-        this._options = null
+        this._options = null          // Map text → number of rows, in list order
         this._layout = null           // { pinned, items }: the list's order, fixed until the next layout
         this._consumedTerm = null     // the plain term copied into the search; replaced by the first tick
         this._highlightIndex = -1
         this.maxOptions = FilterCombo.defaults.maxOptions
-        this.optionTooltip = new TruncationTooltip(this, { targets: ".option:not(.results) span" })
+        this.optionTooltip = new TruncationTooltip(this, { targets: ".option:not(.results) .label" })
 
         this.handleInput = this.handleInput.bind(this)
         this.handleKeydown = this.handleKeydown.bind(this)
@@ -233,11 +243,17 @@ class FilterCombo extends HTMLElement {
         return this._options
     }
 
+    // A Map value → number of rows, as View.optionValues gives it.
     // Refreshed options keep the order (no re-sort under the cursor); it changes on open and on search
-    set options(values) {
-        this._options = values
+    set options(counts) {
+        this._options = counts && mergeByText(counts)
         if (!this._layout) this.layoutOptions()
         this.renderOptions()
+    }
+
+    // No counts when every value occurs once (an id column): a list of 1s says nothing
+    get showCounts() {
+        return [...this._options?.values() ?? []].some(count => count > 1)
     }
 
     get placeholder() {
@@ -550,11 +566,20 @@ class FilterCombo extends HTMLElement {
             .option.highlighted {
                 background: color-mix(in srgb, var(--focus-color) 20%, var(--dv-bg, white));
             }
-            .option span {
+            .option .label {
                 min-width: 0;
                 overflow: hidden;
                 text-overflow: ellipsis;
                 white-space: nowrap;
+            }
+            /* the label takes the ellipsis, the count always stays visible */
+            .option .count {
+                flex: none;
+                margin-left: auto;
+                padding-left: 8px;
+                color: color-mix(in srgb, currentColor 50%, transparent);
+                font-size: 0.875em;
+                font-variant-numeric: tabular-nums;
             }
             .option input[type="checkbox"] {
                 margin: 0;
@@ -618,7 +643,7 @@ class FilterCombo extends HTMLElement {
     // with a search, only matches, ticked ones in place and dimmed ones pinned (they have no place)
     layoutOptions() {
         if (!this._options) return
-        const texts = [...new Set(this._options.map(String))]
+        const texts = [...this._options.keys()]
         const search = this.search.value.trim().toLowerCase()
         if (search) {
             const matches = text => text.toLowerCase().includes(search)
@@ -643,22 +668,24 @@ class FilterCombo extends HTMLElement {
         if (!this._options || !this._layout) return
         const { pinned, items } = this._layout
         const selected = new Set(this.selectedValues)
-        const present = new Set(this._options.map(String))
+        const counts = this._options
         const shown = items.slice(0, this.maxOptions)
-        const pinnedPresent = pinned.filter(text => present.has(text)).length
+        const pinnedPresent = pinned.filter(text => counts.has(text)).length
+        // a dimmed value is not in the options, so it gets no count
+        const countOf = this.showCounts ? text => counts.get(text) : () => undefined
 
         const nodes = this.results.length ? [this.buildResultsOption()] : []
-        nodes.push(...pinned.map(text => this.buildOption(text, selected.has(text), !present.has(text))))
+        nodes.push(...pinned.map(text => this.buildOption(text, selected.has(text), !counts.has(text), countOf(text))))
         if (pinned.length && shown.length) nodes.push(this.buildElement("div", "separator"))
-        nodes.push(...shown.map(text => this.buildOption(text, selected.has(text), false)))
+        nodes.push(...shown.map(text => this.buildOption(text, selected.has(text), false, countOf(text))))
         if (!pinned.length && !items.length) {
-            nodes.push(this.buildElement("div", "message", this._options.length ? "No matches" : "No values"))
+            nodes.push(this.buildElement("div", "message", counts.size ? "No matches" : "No values"))
         }
         this.optionTooltip.hide()   // its option is about to be replaced
         this.list.replaceChildren(...nodes)
         const highlighted = this.optionElements[this._highlightIndex]
         highlighted?.classList.add("highlighted")
-        if (highlighted) this.optionTooltip.showForKeyboard(highlighted.querySelector("span"))   // e.g. after a tick
+        if (highlighted) this.optionTooltip.showForKeyboard(highlighted.querySelector(".label"))   // e.g. after a tick
 
         // dimmed values are not counted
         const footer = this.shadowRoot.querySelector(".footer")
@@ -666,19 +693,20 @@ class FilterCombo extends HTMLElement {
         footer.textContent = `${pinnedPresent + shown.length} of ${(pinnedPresent + items.length).toLocaleString()} — type to narrow`
     }
 
-    buildOption(text, checked, dimmed) {
+    buildOption(text, checked, dimmed, count) {
         const option = this.buildElement("div", "option")
         option.classList.toggle("dimmed", dimmed)
         option.dataset.value = text
         const checkbox = Object.assign(document.createElement("input"), { type: "checkbox", tabIndex: -1, checked })
-        option.append(checkbox, this.buildElement("span", "", text))
+        option.append(checkbox, this.buildElement("span", "label", text))
+        if (count !== undefined) option.append(this.buildElement("span", "count", count.toLocaleString()))
         return option
     }
 
     buildResultsOption() {
         const option = this.buildElement("div", "option results")
         const checkbox = Object.assign(document.createElement("input"), { type: "checkbox", tabIndex: -1 })
-        option.append(checkbox, this.buildElement("span", "", "Select all"))
+        option.append(checkbox, this.buildElement("span", "label", "Select all"))
         this.applyResultsState(option)
         return option
     }
@@ -757,7 +785,7 @@ class FilterCombo extends HTMLElement {
         this._highlightIndex = index
         this.optionElements.forEach((option, i) => option.classList.toggle("highlighted", i === index))
         this.optionElements[index]?.scrollIntoView({ block: "nearest" })
-        this.optionTooltip.showForKeyboard(this.optionElements[index]?.querySelector("span") ?? null)
+        this.optionTooltip.showForKeyboard(this.optionElements[index]?.querySelector(".label") ?? null)
     }
 
     // The element that has focus in a panel: the browser focuses it on open through autofocus
