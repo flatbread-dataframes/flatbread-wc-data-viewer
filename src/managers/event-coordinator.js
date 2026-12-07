@@ -57,10 +57,8 @@ export class EventCoordinator {
     }
 
     // MARK: handlers
+    // The view and the column widths are invalidated by the viewer itself (handleDataInvalidate)
     handleDataChange(event) {
-        this.dataViewer._viewNeedsUpdate = true
-        this.dataViewer.invalidateColumnWidths()
-
         if (event.detail.isValuesOnly) {
             this.dataViewer.updateDataTable()
             this.dataViewer.updateDataRecord()

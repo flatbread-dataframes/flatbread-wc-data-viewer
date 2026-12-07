@@ -51,11 +51,13 @@ export class DataTable extends HTMLElement {
 
     // MARK: setup
     connectedCallback() {
+        this._connected = true
         this.addEventListeners()
         this.render()
     }
 
     disconnectedCallback() {
+        this._connected = false
         this.removeEventListeners()
     }
 
@@ -101,7 +103,9 @@ export class DataTable extends HTMLElement {
         if (value) {
             this._tableBuilder = new TableBuilder(value)
             this._stylesheet = new Stylesheet(this, value.data, value.options)
-            if (this.isConnected) {
+            // Not isConnected: that is already true while the viewer renders in its own connectedCallback,
+            // before this connectedCallback runs and renders anyway
+            if (this._connected) {
                 this.render()
             }
         }

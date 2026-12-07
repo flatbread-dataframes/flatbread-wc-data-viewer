@@ -109,6 +109,10 @@ export class FlatbreadDataViewer extends HTMLElement {
         this._eventCoordinator = new EventCoordinator(this)
         this._navigationController = new NavigationController(this)
         this._formatter = new Formatter(this.options)
+
+        // Bound here, not in addEventListeners: data can change while the viewer is detached
+        this.handleDataInvalidate = this.handleDataInvalidate.bind(this)
+        this._data.addEventListener("data-changed", this.handleDataInvalidate)
     }
 
     // MARK: setup
@@ -125,11 +129,20 @@ export class FlatbreadDataViewer extends HTMLElement {
 
         // setup
         this.addEventListeners()
+        // data set while detached has not been rendered yet
+        if (this._renderNeeded) this.render()
 
         const src = this.getAttribute("src")
         if (src) {
             this.loadDataFromSrc(src)
         }
+    }
+
+    // The view and the column widths are snapshots of the data; whether connected or not
+    handleDataInvalidate() {
+        this._viewNeedsUpdate = true
+        this._renderNeeded = true
+        this.invalidateColumnWidths()
     }
 
     disconnectedCallback() {
@@ -211,7 +224,8 @@ export class FlatbreadDataViewer extends HTMLElement {
             case "locale":
                 this.options.locale = newValue ?? FlatbreadDataViewer.defaults.locale
                 this._formatter = new Formatter(this.options)
-                this.view.locale = this.options.locale
+                // without data there is no view to update; the first view takes the locale from the options
+                if (this.data.hasColumns) this.view.locale = this.options.locale
                 this.invalidateColumnWidths()
                 break
             case "na-rep":
@@ -485,6 +499,7 @@ export class FlatbreadDataViewer extends HTMLElement {
             `
         }
         if (this.data.hasColumns) {
+            this._renderNeeded = false
             this.updateDataTable()
             this.updateDataRecord()
             this.updateControlPanel()
