@@ -28,6 +28,15 @@ const mergeByText = counts => {
     return merged
 }
 
+// The list's orders: the view's (dtype-aware) order and its reverse, or by number of rows with ties
+// in value order (toSorted is stable)
+const ORDERS = {
+    "value": texts => texts,
+    "value-desc": texts => texts.toReversed(),
+    "count-desc": (texts, counts) => texts.toSorted((a, b) => counts.get(b) - counts.get(a)),
+    "count-asc": (texts, counts) => texts.toSorted((a, b) => counts.get(a) - counts.get(b)),
+}
+
 // How a part is read, for the breakdown (see describeFilter)
 const READINGS = {
     contains: pattern => `contains "${pattern}"`,
@@ -56,7 +65,8 @@ class FilterCombo extends HTMLElement {
 
     static get defaults() {
         // minAverageCount: counts are shown when values occur at least this often on average (rows / unique values)
-        return { maxOptions: 50, minAverageCount: 2 }
+        // optionOrder: "value" | "value-desc" | "count-desc" | "count-asc"
+        return { maxOptions: 50, minAverageCount: 2, optionOrder: "value" }
     }
 
     constructor() {
@@ -70,6 +80,7 @@ class FilterCombo extends HTMLElement {
         this._highlightIndex = -1
         this.maxOptions = FilterCombo.defaults.maxOptions
         this.minAverageCount = FilterCombo.defaults.minAverageCount
+        this.optionOrder = FilterCombo.defaults.optionOrder   // the user's choice, kept while the page lives
         this.optionTooltip = new TruncationTooltip(this, { targets: ".option:not(.results) .label" })
 
         this.handleInput = this.handleInput.bind(this)
@@ -80,6 +91,7 @@ class FilterCombo extends HTMLElement {
         this.handlePopoverClick = this.handlePopoverClick.bind(this)
         this.handleSearchInput = this.handleSearchInput.bind(this)
         this.handleSearchKeydown = this.handleSearchKeydown.bind(this)
+        this.handleOrderChange = this.handleOrderChange.bind(this)
         this.handleListScroll = this.handleListScroll.bind(this)
         this.handleTabClick = this.handleTabClick.bind(this)
         this.handleTabListKeydown = this.handleTabListKeydown.bind(this)
@@ -113,6 +125,7 @@ class FilterCombo extends HTMLElement {
         this.popover.addEventListener("click", this.handlePopoverClick)
         this.search.addEventListener("input", this.handleSearchInput)
         this.search.addEventListener("keydown", this.handleSearchKeydown)
+        this.order.addEventListener("change", this.handleOrderChange)
         this.list.addEventListener("scroll", this.handleListScroll)
         this.optionTooltip.addEventListeners()
         this.tabList.addEventListener("click", this.handleTabClick)
@@ -132,6 +145,7 @@ class FilterCombo extends HTMLElement {
         this.popover.removeEventListener("click", this.handlePopoverClick)
         this.search.removeEventListener("input", this.handleSearchInput)
         this.search.removeEventListener("keydown", this.handleSearchKeydown)
+        this.order.removeEventListener("change", this.handleOrderChange)
         this.list.removeEventListener("scroll", this.handleListScroll)
         this.optionTooltip.removeEventListeners()
         this.tabList.removeEventListener("click", this.handleTabClick)
@@ -153,6 +167,10 @@ class FilterCombo extends HTMLElement {
 
     get search() {
         return this.shadowRoot.querySelector(".search")
+    }
+
+    get order() {
+        return this.shadowRoot.querySelector(".order")
     }
 
     get list() {
@@ -201,7 +219,7 @@ class FilterCombo extends HTMLElement {
     // The stops Tab cycles through while the list is open, in order
     get focusStops() {
         return this.activeTab === "values"
-            ? [this.selectedTab, this.search]
+            ? [this.selectedTab, this.search, this.order]
             : [this.selectedTab, this.editor, this.summary]
     }
 
@@ -259,6 +277,12 @@ class FilterCombo extends HTMLElement {
         const counts = [...this._options?.values() ?? []]
         const rows = counts.reduce((sum, count) => sum + count, 0)
         return counts.length > 0 && rows >= this.minAverageCount * counts.length
+    }
+
+    // The chosen order; value order while the counts are hidden, as the count orders are then
+    get listOrder() {
+        const order = ORDERS[this.optionOrder] ? this.optionOrder : "value"
+        return order.startsWith("count") && !this.showCounts ? "value" : order
     }
 
     get placeholder() {
@@ -530,17 +554,31 @@ class FilterCombo extends HTMLElement {
             .syntax dd {
                 margin: 0;
             }
+            .search-row {
+                display: flex;
+                border-bottom: 1px solid var(--dv-border);
+            }
             .search {
                 box-sizing: border-box;
-                width: 100%;
+                flex: 1;
+                min-width: 0;
                 padding: 4px 6px;
                 border: none;
-                border-bottom: 1px solid var(--dv-border);
                 background: var(--dv-bg, white);
                 color: inherit;
                 font: inherit;
             }
-            .search:focus {
+            .order {
+                flex: none;
+                padding: 0 2px;
+                border: none;
+                border-left: 1px solid var(--dv-border);
+                background: var(--dv-bg, white);
+                color: inherit;
+                font: inherit;
+                font-size: 0.875em;
+            }
+            :is(.search, .order):focus {
                 outline: 2px solid var(--focus-color, Highlight);
                 outline-offset: -2px;
             }
@@ -614,7 +652,15 @@ class FilterCombo extends HTMLElement {
                     <button type="button" role="tab" id="expression-tab" data-tab="expression" aria-controls="expression-panel" aria-selected="false" tabindex="-1">Expression</button>
                 </div>
                 <div role="tabpanel" id="values-panel" data-tab="values" aria-labelledby="values-tab">
-                    <input type="search" class="search" placeholder="Search values" autofocus>
+                    <div class="search-row">
+                        <input type="search" class="search" placeholder="Search values" autofocus>
+                        <select class="order" aria-label="Order of the values">
+                            <option value="value">Ascending</option>
+                            <option value="value-desc">Descending</option>
+                            <option value="count-desc">Most common</option>
+                            <option value="count-asc">Least common</option>
+                        </select>
+                    </div>
                     <div class="list"><div class="message">Loading…</div></div>
                     <div class="message footer" hidden></div>
                 </div>
@@ -644,11 +690,11 @@ class FilterCombo extends HTMLElement {
         this.updateAttributes()
     }
 
-    // With an empty search, ticked values are pinned on top (dimmed when not in the options);
-    // with a search, only matches, ticked ones in place and dimmed ones pinned (they have no place)
+    // In the chosen order. With an empty search, ticked values are pinned on top (dimmed when not in
+    // the options); with a search, only matches, ticked ones in place and dimmed ones pinned (they have no place)
     layoutOptions() {
         if (!this._options) return
-        const texts = [...this._options.keys()]
+        const texts = ORDERS[this.listOrder]([...this._options.keys()], this._options)
         const search = this.search.value.trim().toLowerCase()
         if (search) {
             const matches = text => text.toLowerCase().includes(search)
@@ -679,6 +725,7 @@ class FilterCombo extends HTMLElement {
         // a dimmed value is not in the options, so it gets no count
         const countOf = this.showCounts ? text => counts.get(text) : () => undefined
 
+        this.syncOrder()
         const nodes = this.results.length ? [this.buildResultsOption()] : []
         nodes.push(...pinned.map(text => this.buildOption(text, selected.has(text), !counts.has(text), countOf(text))))
         if (pinned.length && shown.length) nodes.push(this.buildElement("div", "separator"))
@@ -696,6 +743,13 @@ class FilterCombo extends HTMLElement {
         const footer = this.shadowRoot.querySelector(".footer")
         footer.hidden = shown.length === items.length
         footer.textContent = `${pinnedPresent + shown.length} of ${(pinnedPresent + items.length).toLocaleString()} — type to narrow`
+    }
+
+    // The count orders are offered only while the counts are shown
+    syncOrder() {
+        const showCounts = this.showCounts
+        this.order.querySelectorAll("[value^='count']").forEach(option => option.hidden = !showCounts)
+        this.order.value = this.listOrder
     }
 
     buildOption(text, checked, dimmed, count) {
@@ -1004,6 +1058,14 @@ class FilterCombo extends HTMLElement {
     // A hovered option moves away from the pointer; a highlighted one keeps its tooltip (anchored)
     handleListScroll() {
         if (this.optionTooltip.source === "pointer") this.optionTooltip.hide()
+    }
+
+    // A new order is a new layout, like a new search; the highlight starts again from the search
+    handleOrderChange() {
+        this.optionOrder = this.order.value
+        this._highlightIndex = -1
+        this.layoutOptions()
+        this.renderOptions()
     }
 
     handleSearchInput() {
