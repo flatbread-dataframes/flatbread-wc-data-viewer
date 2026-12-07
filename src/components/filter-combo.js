@@ -55,7 +55,8 @@ class FilterCombo extends HTMLElement {
     }
 
     static get defaults() {
-        return { maxOptions: 50 }
+        // minAverageCount: counts are shown when values occur at least this often on average (rows / unique values)
+        return { maxOptions: 50, minAverageCount: 2 }
     }
 
     constructor() {
@@ -68,6 +69,7 @@ class FilterCombo extends HTMLElement {
         this._consumedTerm = null     // the plain term copied into the search; replaced by the first tick
         this._highlightIndex = -1
         this.maxOptions = FilterCombo.defaults.maxOptions
+        this.minAverageCount = FilterCombo.defaults.minAverageCount
         this.optionTooltip = new TruncationTooltip(this, { targets: ".option:not(.results) .label" })
 
         this.handleInput = this.handleInput.bind(this)
@@ -251,9 +253,12 @@ class FilterCombo extends HTMLElement {
         this.renderOptions()
     }
 
-    // No counts when every value occurs once (an id column): a list of 1s says nothing
+    // No counts in a (mostly) unique column, such as an id or a measurement: a list of 1s says nothing.
+    // Over the options under the other filters, like the counts themselves
     get showCounts() {
-        return [...this._options?.values() ?? []].some(count => count > 1)
+        const counts = [...this._options?.values() ?? []]
+        const rows = counts.reduce((sum, count) => sum + count, 0)
+        return counts.length > 0 && rows >= this.minAverageCount * counts.length
     }
 
     get placeholder() {
