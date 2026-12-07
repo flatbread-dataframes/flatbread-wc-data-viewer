@@ -188,7 +188,7 @@ Each filter takes an expression. Parts separated by commas are alternatives: a r
 | `"Ams"`, `="Smith, J"` | quoted: the text literally, in exact case (contains, or equals with `=`) |
 
 - Unquoted parts ignore case. Inside quotes, commas, `*` and the keywords are plain text; a quote inside is doubled (`"Say ""hi"""`).
-- The ▾ button (or `Alt+Down`) opens the filter's popover. **Values** lists the values under the other filters; ticked values are written as `="…"` parts. **Expression** edits the whole expression and shows how each part is read, with the syntax at hand.
+- The ▾ button (or `Alt+Down`) opens the filter's popover. **Values** lists the values under the other filters, each with the number of rows that have it (left out in mostly-unique columns); ticked values are written as `="…"` parts. The control next to the search orders the list ascending, descending, or by how common the values are; with many values, this is how the most or least common ones come into view. **Expression** edits the whole expression and shows how each part is read, with the syntax at hand.
 
 ## Keyboard Shortcuts
 
@@ -209,8 +209,8 @@ In the filter popover:
 - `Left` / `Right` - Switch tabs (on the tabs)
 - `Up` / `Down` - Move through the values (Values), or between the tabs, the field and the syntax
 - `Space` - Tick or untick the highlighted value
-- `Enter` - Close
-- `Escape` - Close; in the value search, clear the search first
+- `Enter` - Close; on the order control, open its list (also `Down` / `Space`), then choose
+- `Escape` - Close; in the value search, clear the search first; with the order list open, close that list first
 
 ## Browser Support
 
