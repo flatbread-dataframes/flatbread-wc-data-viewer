@@ -168,6 +168,7 @@
 <h4>Events</h4>
 <ul>
     <li><code>data-changed</code> — fired when data is loaded or updated</li>
+    <li><code>state-changed</code> — fired when columns, filters or sort change</li>
     <li><code>cell-click</code> — fired on cell interaction</li>
     <li><code>field-click</code> — fired on record field interaction</li>
     <li><code>column-data</code> — fired on Ctrl+click (column extraction)</li>
@@ -227,6 +228,10 @@
     })
 
     dataViewer.addEventListener("field-click", event => {
+        eventDisplay.querySelector("code").innerText = JSON.stringify(event.detail)
+    })
+
+    dataViewer.addEventListener("state-changed", event => {
         eventDisplay.querySelector("code").innerText = JSON.stringify(event.detail)
     })
 

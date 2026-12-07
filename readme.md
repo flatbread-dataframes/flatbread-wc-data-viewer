@@ -69,6 +69,7 @@ A level is identified the same way: `{ loc: name, iloc: level }` (`loc` is `null
 | Event | When | `detail` |
 |---|---|---|
 | `data-changed` | Data loaded or updated | The `Data` object |
+| `state-changed` | Columns, filters or sort changed, by the user or through the API | `{ state, source }`, see [API](#api) |
 | `cell-click` | Click on a cell | `{ source, value, text, ... }`, see below |
 | `row-data` | Shift+click on a row | `{ row, columns, values, texts }` |
 | `column-data` | Ctrl+click on a column | `{ column, dtype, rows, values, texts }`; on an index level `{ level, dtype, rows, values, texts }` |
@@ -109,7 +110,20 @@ viewer.sort = { column: "jaar", direction: "desc" } // "asc" or "desc"; null for
 const saved = viewer.state                          // { columns, filters, sort }
 viewer.state = { columns: ["naam"] }                // partial: keys left out are kept
 viewer.state = saved                                // one update and one render
+viewer.state = FlatbreadDataViewer.initialState     // all columns, no filters, no sort
 ```
+
+`state =` merges: a state saved from the getter has every key and replaces everything; a hand-written preset with only `filters` keeps the columns and the sort. For a preset that should replace, start from the initial state:
+
+```js
+const profiles = {
+    "Current year": { filters: [{ column: "jaar", expression: "2024" }] },           // keeps the columns
+    "Overview": { ...FlatbreadDataViewer.initialState, columns: ["naam", "jaar"] },  // replaces everything
+}
+viewer.state = profiles["Overview"]
+```
+
+`state-changed` fires after every change of columns, filters or sort, with `detail.state` (the full state, as the getter returns it) and `detail.source`: `"user"` (filter row, sort buttons, column selector, header ✕) or `"api"` (the properties and methods below). It fires on every keystroke in a filter. It does not fire for state set before the data arrives, nor when new data resets the state: `data-changed` covers both.
 
 | Property / method | Value |
 |---|---|
@@ -122,7 +136,15 @@ viewer.state = saved                                // one update and one render
 | `currentRecord` | The record shown in the record view: `{ row, values }`, `values` as shown |
 | `currentRecordIndex` | Position of that record in the view (the record view's navigation state; changes with sorting and filtering) |
 
-State set before the data arrives is kept and applied to the data when it arrives; until then the getters return it as it was set (`selectedColumns` is `null` when hide or show was called, and `state` has only the keys that were set). New data resets filters, sort and columns.
+State set before the data arrives is kept and applied to the data when it arrives; until then the getters return it as it was set (`selectedColumns` is `null` when hide or show was called, and `state` has only the keys that were set). New data resets filters, sort and columns. To keep them when the data is reloaded (the labels must still exist; unknown ones are warned and left out):
+
+```js
+let saved = null
+viewer.addEventListener("state-changed", event => saved = event.detail.state)
+viewer.addEventListener("data-changed", () => { if (saved) viewer.state = saved })
+```
+
+This renders the table twice per load (once on load, once with the state). A built-in option is planned for when it is needed.
 
 ## Data Format
 

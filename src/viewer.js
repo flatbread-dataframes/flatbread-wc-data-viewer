@@ -90,6 +90,11 @@ export class FlatbreadDataViewer extends HTMLElement {
         }
     }
 
+    // No column selection, filters or sort; a new object each time, so a host cannot change a shared default
+    static get initialState() {
+        return { columns: null, filters: [], sort: null }
+    }
+
     constructor() {
         super()
         this.attachShadow({ mode: "open" })
@@ -319,7 +324,7 @@ export class FlatbreadDataViewer extends HTMLElement {
         const key = this.keyOf(target)
         if (!key) return
         this.view.setFilter(key, expression)
-        this.updateRows()
+        this.commitState({ columns: false })
     }
 
     clearFilters() {
@@ -421,12 +426,22 @@ export class FlatbreadDataViewer extends HTMLElement {
         }
     }
 
-    // Renders what changed: a column change rebuilds the table, a filter or sort change the rows
-    commitState({ columns }) {
-        if (!columns) return this.updateRows()
-        this.dataTable?.render()
-        this.updateDataRecord()
-        this.updateControlPanel()
+    // Renders what changed: a column change rebuilds the table, a filter or sort change the rows.
+    // source: "api" for the setters, "user" for changes from the table and the control panel
+    commitState({ columns }, source = "api") {
+        if (columns) {
+            this.dataTable?.render()
+            this.updateDataRecord()
+            this.updateControlPanel()
+        } else {
+            this.updateRows()
+        }
+        this.notifyStateChanged(source)
+    }
+
+    // After the render, so a listener that sets the state again does not run inside it
+    notifyStateChanged(source) {
+        this.dispatchEvent(new CustomEvent("state-changed", { detail: { state: this.state, source } }))
     }
 
     // Source ilocs of labels, every match; unknown labels are warned
@@ -526,13 +541,14 @@ export class FlatbreadDataViewer extends HTMLElement {
         this.dataTable?.render()
         this.updateDataRecord()
         this.updateControlPanelStatus()
+        this.notifyStateChanged("user")
     }
 
     // Header ✕: by source iloc, so of two columns with the same label only the clicked one is hidden
     hideColumnsAt(ilocs) {
         const hidden = new Set(ilocs)
         this.selectColumns(this.view.columns.sourceIlocs.filter(iloc => !hidden.has(iloc)))
-        this.commitState({ columns: true })
+        this.commitState({ columns: true }, "user")
     }
 
     // Source ilocs, in any order and with repeats; an empty selection shows only the index

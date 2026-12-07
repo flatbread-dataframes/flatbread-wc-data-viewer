@@ -120,12 +120,12 @@ export class EventCoordinator {
         event.stopPropagation()
         const { key, expression } = event.detail
         this.dataViewer.view.setFilter(key, expression)
-        this.dataViewer.updateRows()
+        this.dataViewer.commitState({ columns: false }, "user")
     }
 
     handleClearAllFilters() {
         this.dataViewer.view.clearFilters()
-        this.dataViewer.updateRows()
+        this.dataViewer.commitState({ columns: false }, "user")
         this.dataViewer.focus()
     }
 
@@ -149,7 +149,7 @@ export class EventCoordinator {
         event.stopPropagation()
         const { key, direction } = event.detail
         this.dataViewer.view.sort = direction === "none" ? null : { key, direction }
-        this.dataViewer.updateRows()
+        this.dataViewer.commitState({ columns: false }, "user")
     }
 
     // MARK: @export
