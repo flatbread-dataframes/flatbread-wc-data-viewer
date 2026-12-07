@@ -1,5 +1,6 @@
 import { splitParts, parseFilterValue, quoteExact, describeFilter } from "../data/filter.js"
 import { TruncationTooltip } from "./truncation-tooltip.js"
+import "./option-select.js"
 import { tooltipSheet } from "../styles/tooltip.js"
 
 // The value of a ="…" part (the parts the list owns), or null for any other part
@@ -35,6 +36,13 @@ const ORDERS = {
     "value-desc": texts => texts.toReversed(),
     "count-desc": (texts, counts) => texts.toSorted((a, b) => counts.get(b) - counts.get(a)),
     "count-asc": (texts, counts) => texts.toSorted((a, b) => counts.get(a) - counts.get(b)),
+}
+
+const ORDER_LABELS = {
+    "value": "Ascending",
+    "value-desc": "Descending",
+    "count-desc": "Most common",
+    "count-asc": "Least common",
 }
 
 // How a part is read, for the breakdown (see describeFilter)
@@ -570,12 +578,9 @@ class FilterCombo extends HTMLElement {
             }
             .order {
                 flex: none;
-                padding: 0 2px;
-                border: none;
+                width: calc(12ch + 2em);
                 border-left: 1px solid var(--dv-border);
                 background: var(--dv-bg, white);
-                color: inherit;
-                font: inherit;
                 font-size: 0.875em;
             }
             :is(.search, .order):focus {
@@ -654,12 +659,7 @@ class FilterCombo extends HTMLElement {
                 <div role="tabpanel" id="values-panel" data-tab="values" aria-labelledby="values-tab">
                     <div class="search-row">
                         <input type="search" class="search" placeholder="Search values" autofocus>
-                        <select class="order" aria-label="Order of the values">
-                            <option value="value">Ascending</option>
-                            <option value="value-desc">Descending</option>
-                            <option value="count-desc">Most common</option>
-                            <option value="count-asc">Least common</option>
-                        </select>
+                        <option-select class="order" label="Order of the values"></option-select>
                     </div>
                     <div class="list"><div class="message">Loading…</div></div>
                     <div class="message footer" hidden></div>
@@ -745,10 +745,14 @@ class FilterCombo extends HTMLElement {
         footer.textContent = `${pinnedPresent + shown.length} of ${(pinnedPresent + items.length).toLocaleString()} — type to narrow`
     }
 
-    // The count orders are offered only while the counts are shown
+    // The count orders are offered only while the counts are shown. Only they come and go, so the
+    // options are set again only when their number changes
     syncOrder() {
         const showCounts = this.showCounts
-        this.order.querySelectorAll("[value^='count']").forEach(option => option.hidden = !showCounts)
+        const options = Object.entries(ORDER_LABELS)
+            .filter(([value]) => showCounts || !value.startsWith("count"))
+            .map(([value, label]) => ({ value, label }))
+        if (this.order.options.length !== options.length) this.order.options = options
         this.order.value = this.listOrder
     }
 
