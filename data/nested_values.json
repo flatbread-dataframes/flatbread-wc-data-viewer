@@ -1,0 +1,22 @@
+{
+    "index": {
+        "values": ["apollo","borealis","cirrus","delta","ember","fjord","gale","halo"],
+        "names": ["project"]
+    },
+    "columns": {
+        "values": ["tags","maintainers","releases","settings","stars","notes"],
+        "names": ["field"],
+        "dtypes": [null,null,null,null,"int",null],
+        "formatOptions": [null,{"list":{"separator":" | "}},null,null,null,null]
+    },
+    "values": [
+        [["web","ui"],["Ada","Linus"],[[1,0],[1,1],[2,0]],{"theme":"dark","beta":true},1250,"Uses <b>bold</b> & <i>italic</i> in its docs"],
+        [["cli"],["Grace"],[[0,9]],{"theme":"light","beta":false},87,"Plain text"],
+        [[],["Ada","Grace","Ken"],[],{},4,"No tags yet: an empty list, not null"],
+        [null,null,null,null,null,"Everything missing"],
+        [["data","ui","web"],["Ken"],[[3,2],[3,3]],{"theme":"dark","limits":{"rows":1000,"cols":null}},560,"Nested object with a null inside"],
+        [["data"],[],[[1,0]],{"theme":"light","plugins":["csv","json"]},230,"No maintainers: []"],
+        [["web",null],["Linus"],[[2,1]],{"theme":"dark"},15,"A null inside a list shows the na-rep"],
+        ["single","Barbara",[[1,0],[1,0,1]],"custom",9,"Scalars in list columns stay scalars"]
+    ]
+}
