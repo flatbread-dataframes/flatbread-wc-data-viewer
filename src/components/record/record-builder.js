@@ -1,3 +1,5 @@
+import { escapeHTML } from "../../build/html.js"
+
 export class RecordBuilder {
     constructor(dataViewer) {
         this.dataViewer = dataViewer
@@ -50,7 +52,7 @@ export class RecordBuilder {
                 </div>
                 <div class="record-info">
                     <span class="record-position">Record ${current} of ${total}</span>
-                    <span class="record-index">${indexDisplay}</span>
+                    <span class="record-index">${escapeHTML(indexDisplay)}</span>
                 </div>
                 <button data-nav="exit" class="exit-button">✕</button>
             </nav>
@@ -122,7 +124,7 @@ export class RecordBuilder {
 
         return `
             <div class="field-group">
-                <h3 class="group-title">${groupTitle}</h3>
+                <h3 class="group-title">${escapeHTML(groupTitle)}</h3>
                 <div class="record-fields">${fields}</div>
             </div>
         `
@@ -134,8 +136,8 @@ export class RecordBuilder {
 
         return `
             <div class="record-field" data-col="${iloc}">
-                <label class="field-label">${label}:</label>
-                <span class="field-value" data-dtype="${dtype}">${formattedValue}</span>
+                <label class="field-label">${escapeHTML(label)}:</label>
+                <span class="field-value" data-dtype="${dtype}">${escapeHTML(formattedValue)}</span>
             </div>
         `
     }

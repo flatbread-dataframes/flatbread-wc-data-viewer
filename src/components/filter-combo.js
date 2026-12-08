@@ -1,4 +1,5 @@
 import { splitParts, parseFilterValue, quoteExact, describeFilter } from "../data/filter.js"
+import { toText } from "../data/text.js"
 import { TruncationTooltip } from "./truncation-tooltip.js"
 import "./option-select.js"
 import { tooltipSheet } from "../styles/tooltip.js"
@@ -23,7 +24,7 @@ const plainTerm = expression => {
 const mergeByText = counts => {
     const merged = new Map()
     for (const [value, count] of counts) {
-        const text = String(value)
+        const text = toText(value)
         merged.set(text, (merged.get(text) ?? 0) + count)
     }
     return merged

@@ -4,6 +4,7 @@ import json
 import uuid
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 from jinja2 import Environment, FileSystemLoader
 
@@ -14,6 +15,27 @@ COMPRESS_LEVEL = 6
 JS_VERSION = "1"
 # load the JS from here instead, e.g. the GitHub Pages build of main while working on the JS
 VIEWER_URL = None
+
+
+def clean_value(value):
+    """Make a cell JSON-ready: missing values (also inside lists and dicts) become None, numpy
+    arrays and sets become lists, numpy scalars Python scalars. JSON has no NaN, and json.dumps
+    writes float NaN without calling the serializer, so nested NaN must go before it.
+    """
+    # fast path for the common scalars (float covers np.float64, int covers bool)
+    if isinstance(value, float):
+        return None if value != value else value
+    if isinstance(value, (str, int)):
+        return value
+    if isinstance(value, np.ndarray):
+        value = value.tolist()
+    if isinstance(value, (list, tuple, set, frozenset)):
+        return [clean_value(item) for item in value]
+    if isinstance(value, dict):
+        return {str(key): clean_value(item) for key, item in value.items()}
+    if isinstance(value, np.generic):
+        value = value.item()
+    return None if pd.api.types.is_scalar(value) and pd.isna(value) else value
 
 
 class ViewAccessor:
@@ -67,8 +89,8 @@ class ViewAccessor:
     def get_json(self):
         """Serialize the data spec to a JSON string.
 
-        Handles NaN (-> null), datetime (-> ISO 8601), and falls back to str()
-        for other non-serializable types.
+        Handles NaN (-> null, also inside lists and dicts), datetime (-> ISO 8601),
+        and falls back to str() for other non-serializable types.
         """
         data = self._prepare_data()
         return json.dumps(data, default=self.json_serializer)
@@ -88,7 +110,7 @@ class ViewAccessor:
 
         return {
             "values": [
-                [None if pd.isna(cell) else cell for cell in row]
+                [clean_value(cell) for cell in row]
                 for row in df.values.tolist()
             ],
             "columns": {
@@ -185,7 +207,7 @@ class ViewAccessor:
 
     @staticmethod
     def json_serializer(obj):
-        if pd.isna(obj):
+        if pd.api.types.is_scalar(obj) and pd.isna(obj):
             return None
         if hasattr(obj, "isoformat"):
             return obj.isoformat()

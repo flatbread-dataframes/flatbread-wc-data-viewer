@@ -1,3 +1,5 @@
+import { toText } from "../data/text.js"
+
 // Shared cache key for values without format options (a WeakMap key must be an object)
 const NO_OPTIONS = {}
 
@@ -22,7 +24,6 @@ export class Formatter {
 
     formatValue(value, dtype, formatOptions) {
         if (value === null || value === "") return this.options.naRep
-        if (!dtype) return value
 
         switch (dtype) {
             case "int":
@@ -33,8 +34,15 @@ export class Formatter {
             case "datetime":
                 return this.formatDatetime(value, formatOptions)
             default:
-                return value.toString()
+                return this.formatText(value, formatOptions)
         }
+    }
+
+    // Values without a number or date dtype; lists and objects joined with the column's separator
+    // (formatOptions.list.separator) or the viewer's
+    formatText(value, options) {
+        const separator = options?.list?.separator ?? this.options.listSeparator
+        return toText(value, { separator, naRep: this.options.naRep })
     }
 
     formatNumber(value, options) {

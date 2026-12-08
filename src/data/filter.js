@@ -1,3 +1,5 @@
+import { toText } from "./text.js"
+
 // A part is quoted only as a whole: "…" or ="…", with "" for a quote inside. A quoted part may
 // contain commas; anything else (an unclosed quote, "a"*) is split on commas and read as text.
 const QUOTED = /^(=?)"((?:[^"]|"")*)"$/
@@ -88,7 +90,7 @@ export function createPredicate(filters, valueGetter) {
 }
 
 function matches(value, parts) {
-    const text = value == null ? null : String(value)
+    const text = value == null ? null : toText(value)
     let lower
     return parts.some(({ type, pattern, caseSensitive }) => {
         if (type === "null") return text === null

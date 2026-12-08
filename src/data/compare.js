@@ -1,3 +1,5 @@
+import { toText } from "./text.js"
+
 const isNull = value => value === null || value === undefined
 
 // Ascending comparison of two non-null values of one dtype
@@ -9,7 +11,7 @@ export function createComparator(dtype, locale) {
         case "datetime": return (a, b) => new Date(a) - new Date(b)
         default: {
             const collator = new Intl.Collator(locale, { numeric: true })
-            return (a, b) => collator.compare(String(a), String(b))
+            return (a, b) => collator.compare(toText(a), toText(b))
         }
     }
 }

@@ -32,6 +32,7 @@ Load the component:
 - `src` - JSON data source URL
 - `locale` - Format locale (default: "default")
 - `na-rep` - Null value representation (default: "-")
+- `list-separator` - Separator between the items of lists and objects in values, used as given (default: ", ")
 - `height` - Component height (default: "600px")
 - `view` - Display mode: "table" or "record"
 - `hide-group-borders` - Hide column group borders
@@ -169,6 +170,7 @@ This renders the table twice per load (once on load, once with the state). A bui
 - A multi-index uses arrays as labels in `values` (`["A", "x"]`), with one name per level in `names`.
 - `columns.dtypes` and `columns.formatOptions` have one entry per column; `index.dtypes` and `index.formatOptions` one per level.
 - Dtypes with their own formatting and sorting: `int`, `float`, `date`, `datetime`; anything else is text. `formatOptions` are passed to `Intl.NumberFormat` or `Intl.DateTimeFormat`.
+- Values can be lists and objects, nested too. They show as `[a, b]` and `{key: value}`, an empty list as `[]`; their items are not formatted. A column's `formatOptions.list.separator` overrides `list-separator`. Filters and sorting compare their text with `, ` as separator, whatever is shown.
 - Only `values` is required; `names`, `dtypes` and `formatOptions` are optional.
 
 ## Filter Expressions

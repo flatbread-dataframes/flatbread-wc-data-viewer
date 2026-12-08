@@ -1,3 +1,5 @@
+import { toText } from "../../data/text.js"
+
 // Maps scroll positions to view rows and back, for rows of one fixed height.
 // Positions are relative to the top of the tbody.
 export class UniformRowGeometry {
@@ -105,7 +107,7 @@ export function estimateHeights(values, columns, { base, lineHeight, padding }) 
         let lines = 1
         for (const { col, charsPerLine } of columns) {
             const value = row[col]
-            if (value != null) lines = Math.max(lines, countLines(String(value), charsPerLine))
+            if (value != null) lines = Math.max(lines, countLines(toText(value), charsPerLine))
         }
         heights[i] = Math.max(base, lines * lineHeight + padding)
     })

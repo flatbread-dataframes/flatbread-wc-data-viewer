@@ -1,3 +1,5 @@
+import { toText } from "../data/text.js"
+
 function buildRows(view) {
     // view.values builds every row on each access: read it once
     const values = view.values
@@ -41,7 +43,7 @@ function toCSV(view) {
 
 function escapeCSV(value) {
     if (value === null || value === undefined) return ""
-    const str = String(value)
+    const str = toText(value)
     if (str.includes(",") || str.includes('"') || str.includes("\n")) {
         return `"${str.replace(/"/g, '""')}"`
     }

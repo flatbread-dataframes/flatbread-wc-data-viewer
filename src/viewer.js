@@ -65,7 +65,7 @@ const sameTarget = (a, b) => ["column", "level", "ilevel"].some(name =>
 export class FlatbreadDataViewer extends HTMLElement {
     static get observedAttributes() {
         return [
-            "view", "src", "locale", "na-rep", "height",
+            "view", "src", "locale", "na-rep", "list-separator", "height",
             "hide-group-borders", "hide-row-borders",
             "hide-thead-border", "hide-index-border",
             "hide-filter-row", "cell-layout",
@@ -76,6 +76,7 @@ export class FlatbreadDataViewer extends HTMLElement {
         return {
             locale: "default",
             naRep: "-",
+            listSeparator: ", ",
             overscan: 20,
             height: "600px",
             cellLayout: "no-wrap",
@@ -232,6 +233,10 @@ export class FlatbreadDataViewer extends HTMLElement {
                 this.options.naRep = newValue ?? FlatbreadDataViewer.defaults.naRep
                 this.invalidateColumnWidths()
                 break
+            case "list-separator":
+                this.options.listSeparator = newValue ?? FlatbreadDataViewer.defaults.listSeparator
+                this.invalidateColumnWidths()
+                break
         }
         this.render()
     }
@@ -279,7 +284,7 @@ export class FlatbreadDataViewer extends HTMLElement {
         return this._formatter
     }
 
-    // Built on first use; formats the full dataset, so kept until data, locale or naRep change
+    // Built on first use; formats the full dataset, so kept until data, locale, naRep or listSeparator change
     get columnWidths() {
         return this._columnWidths ??= new ColumnWidths(this.data, this.formatter)
     }

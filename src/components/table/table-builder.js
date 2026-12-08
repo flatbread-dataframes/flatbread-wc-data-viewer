@@ -1,4 +1,5 @@
 import { columnKey, levelKey } from "../../data/view.js"
+import { escapeHTML } from "../../build/html.js"
 
 export class TableBuilder {
     constructor(dataViewer) {
@@ -42,7 +43,7 @@ export class TableBuilder {
 
         const columnLevelNameLabelElement =
             `<th colspan="${this.dataViewer.view.index.nlevels + 1}"
-            class="columnLevelNameLabel"><span>${columnLevelNameLabel}</span></th>`
+            class="columnLevelNameLabel"><span>${escapeHTML(columnLevelNameLabel)}</span></th>`
 
         return columnLevelNameLabelElement
     }
@@ -64,7 +65,7 @@ export class TableBuilder {
         const indexLevelNameLabelElement = `
             <th data-level="${level}" class="indexLevelNameLabel" ${colspan}>
                 <span>
-                    <span class="label">${indexLevelNameLabel}</span>
+                    <span class="label">${escapeHTML(indexLevelNameLabel)}</span>
                     ${sortButton}
                 </span>
             </th>
@@ -156,7 +157,7 @@ export class TableBuilder {
             ${isGroupEdge ? ' group-edge' : ''}
         >
             <span>
-                <span class="label">${selectedValue}</span>
+                <span class="label">${escapeHTML(selectedValue)}</span>
                 ${sortButton}
                 ${hideButton}
             </span>
@@ -191,7 +192,7 @@ export class TableBuilder {
         >
             <span>
                 ${hideButton}
-                <span class="label">${span.value[level]}</span>
+                <span class="label">${escapeHTML(span.value[level])}</span>
             </span>
         </th>`
     }
@@ -256,7 +257,7 @@ export class TableBuilder {
         }
         const formattedValue = this.dataViewer.formatter.formatValue(span.value[level], attrs.dtype, attrs.formatOptions)
         // no whitespace around the span: cell-click reports the cell's textContent as its text
-        return `<th ${this.buildAttributeString(attributes)}><span>${formattedValue}</span></th>`
+        return `<th ${this.buildAttributeString(attributes)}><span>${escapeHTML(formattedValue)}</span></th>`
     }
 
     // Per row from start: the grouping levels whose group starts in that row (not at a window edge)
@@ -277,7 +278,7 @@ export class TableBuilder {
         const level = this.dataViewer.view.index.nlevels - 1
         const attrs = this.dataViewer.view.index.attrs[level]
         const formattedValue = this.dataViewer.formatter.formatValue(value, attrs.dtype, attrs.formatOptions)
-        return `<th data-level=${level} data-dtype="${attrs.dtype}">${formattedValue}</th>`
+        return `<th data-level=${level} data-dtype="${attrs.dtype}">${escapeHTML(formattedValue)}</th>`
     }
 
     buildRecordViewIcon(viewRowIndex) {
@@ -295,7 +296,7 @@ export class TableBuilder {
             data-groups="${groups}"
             data-dtype="${attrs.dtype}"
             ${this.buildEdgeAttributes(iloc)}
-        >${formattedValue}</td>`
+        >${escapeHTML(formattedValue)}</td>`
     }
 
     // Data cells and spacer cells both draw the index border and the column group lines
