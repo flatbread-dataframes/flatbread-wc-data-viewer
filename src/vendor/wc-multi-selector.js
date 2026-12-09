@@ -663,6 +663,8 @@ class MultiSelector extends HTMLElement {
         this.internals_ = this.attachInternals()
         this.attachShadow({ mode: "open" })
         this._data = null
+        this._version = 0           // counts every change of the data: a load whose result is not the last change is dropped
+        this._loading = null        // the last load (loaded)
 
         this.renderer = new Renderer(this)
         this.dataHandler = new DataHandler(this)
@@ -677,21 +679,10 @@ class MultiSelector extends HTMLElement {
         this.handleExternalScroll = this.handleExternalScroll.bind(this)
         this.handleMediaQueryChange = this.handleMediaQueryChange.bind(this)
         this.handleWheel = this.handleWheel.bind(this)
-    }
+        this.handleChildrenChange = this.handleChildrenChange.bind(this)
 
-    async connectedCallback() {
-        this.data = await this.dataHandler.getData()
-
-        this._isReady = true
-        for (const [property, value] of this._pendingAttributes) {
-            this.applyAttribute(property, value)
-        }
-        this._pendingAttributes.clear()
-
-        // participate in form
-        this.internals_.setFormValue(this.selectedValues)
-
-        this.getElement("dropdown").addEventListener("toggle", this.handlePopoverToggle)
+        // Set up once: the shadow root and the element outlive every connect and re-render.
+        // Listeners on document, window and the media query are added on connect and removed on disconnect
         this.addEventListener("wheel", this.handleWheel, {
             passive: false,
             capture: true
@@ -702,34 +693,83 @@ class MultiSelector extends HTMLElement {
         this.navigationHandler.addListener()
         this.tooltipHandler.addListener()
         this.labelTipHandler.addListener()
+        this.observer = new MutationObserver(this.handleChildrenChange)
+        this.mediaQuery = window.matchMedia("(prefers-color-scheme: dark)")
+    }
+
+    // Runs on every connect, also after a move: everything it adds, disconnectedCallback removes.
+    // Listeners first, before the await: the element can be disconnected again while it loads
+    async connectedCallback() {
+        this.searchHandler.addDocumentListener()
+        this.foldingHandler.addDocumentListener()
+        this.observer.observe(this, { childList: true })
+        this.mediaQuery.addEventListener("change", this.handleMediaQueryChange)
+
+        // Only the first connect loads, and only when nothing set the data or started a load (src) before.
+        // A later connect (a move) keeps the data and the selection
+        if (this._version === 0) this.load()
+        await this.loaded()
+
+        this._isReady = true
+        for (const [property, value] of this._pendingAttributes) {
+            this.applyAttribute(property, value)
+        }
+        this._pendingAttributes.clear()
+
+        // participate in form
+        this.internals_.setFormValue(this.selectedValues)
 
         if (this.hasAttribute("disabled")) {
             this.getElement("trigger").disabled = true
         }
 
-        // observe mutations
-        let observer = new MutationObserver(async () => {
-            this.data = await this.dataHandler.getData()
-        })
-        observer.observe(this, { childList: true })
-
-        this.mediaQuery = window.matchMedia("(prefers-color-scheme: dark)")
-        this.mediaQuery.addEventListener("change", this.handleMediaQueryChange)
         this.handleMediaQueryChange()
     }
 
     disconnectedCallback() {
-        this.getElement("dropdown")?.removeEventListener("toggle", this.handlePopoverToggle)
-        document.removeEventListener("keydown", this.foldingHandler.handleKeyUp)
-        document.removeEventListener("keydown", this.searchHandler.handleKeyManageFilter)
-        this.removeEventListener("wheel", this.handleWheel, {
-            capture: true
+        this.searchHandler.removeDocumentListener()
+        this.foldingHandler.removeDocumentListener()
+        this.observer.disconnect()
+        this.mediaQuery.removeEventListener("change", this.handleMediaQueryChange)
+        // Popovers close without a toggle event when they leave the document, and cannot be shown
+        // while disconnected: close the dropdown's state and cancel the tooltips' pending timers
+        if (this.hasAttribute("open")) this.onClose()
+        this.tooltipHandler.hide()
+        this.labelTipHandler.hide()
+    }
+
+    // The options in the light DOM changed
+    handleChildrenChange() {
+        this.load()
+    }
+
+    // Loads the data from src or the light DOM. The last change of the data wins: when data is set or
+    // another load starts while this one runs, its result is dropped
+    load() {
+        const version = ++this._version
+        this._loading = this.dataHandler.getData().then(data => {
+            if (version === this._version) this.data = data
         })
-        window.removeEventListener("scroll", this.handleExternalScroll, true)
+        return this._loading
+    }
+
+    // Resolves when the last load has finished, also when another one started meanwhile
+    async loaded() {
+        let loading
+        while (loading !== this._loading) {
+            loading = this._loading
+            await loading
+        }
     }
 
     attributeChangedCallback(property, oldValue, newValue) {
         if (oldValue === newValue) return
+
+        // A new src loads, also before the first connect (which then waits for it); a removed src keeps the data
+        if (property === "src") {
+            if (newValue !== null) this.load()
+            return
+        }
 
         if (!this._isReady) {
             this._pendingAttributes.set(property, newValue)
@@ -953,6 +993,7 @@ class MultiSelector extends HTMLElement {
     }
 
     set data(newValue) {
+        this._version++
         let processedData = newValue
 
         if (!processedData || processedData.length === 0) {
@@ -1026,7 +1067,11 @@ class MultiSelector extends HTMLElement {
     }
 
     // MARK: ...focus
+    // The dropdown closed: by the user, or because the element left the document (no toggle event then)
     onClose() {
+        this.removeAttribute("open")
+        this.labelTipHandler.hide()
+        window.removeEventListener("scroll", this.handleExternalScroll, true)
         this.internals_.setFormValue(JSON.stringify(this.selectedValues))
     }
 
@@ -1038,9 +1083,6 @@ class MultiSelector extends HTMLElement {
             window.addEventListener("scroll", this.handleExternalScroll, true)
             this.dispatchEvent(new Event('ms-open', { bubbles: true, composed: true }))
         } else {
-            this.removeAttribute("open")
-            this.labelTipHandler.hide()
-            window.removeEventListener("scroll", this.handleExternalScroll, true)
             this.onClose()
         }
     }
@@ -1424,10 +1466,19 @@ class SearchHandler {
         return this.ms.getElement("toggle-values-only")
     }
 
+    // Once, from the constructor
     addListener() {
         this.ms.shadowRoot.addEventListener("keyup", this.handleKeyUp)
         this.ms.shadowRoot.addEventListener("click", this.handleClick)
+    }
+
+    // On connect and disconnect
+    addDocumentListener() {
         document.addEventListener("keydown", this.handleKeyManageFilter)
+    }
+
+    removeDocumentListener() {
+        document.removeEventListener("keydown", this.handleKeyManageFilter)
     }
 
     handleClick(event) {
@@ -1585,14 +1636,18 @@ class CheckboxHandler extends EventTarget {
         this.handleCheckboxChange = this.handleCheckboxChange.bind(this)
         this.setAllGroupStates = this.setAllGroupStates.bind(this)
         this.renderSelected = () => this.ms.renderer.renderSelected()
+        this.handleChange = this.handleChange.bind(this)
     }
 
+    // Once, from the constructor
     addListener() {
-        this.ms.shadowRoot.addEventListener("change", (event) => {
-            this.handleCheckboxChange(event)
-            this.setAllGroupStates()
-            this.renderSelected()
-        })
+        this.ms.shadowRoot.addEventListener("change", this.handleChange)
+    }
+
+    handleChange(event) {
+        this.handleCheckboxChange(event)
+        this.setAllGroupStates()
+        this.renderSelected()
     }
 
     handleCheckboxChange(event) {
@@ -1672,9 +1727,18 @@ class FoldingHandler {
         return this.ms.getElement("options-container")
     }
 
+    // Once, from the constructor
     addListener() {
         this.ms.shadowRoot.addEventListener("click", this.handleClick)
+    }
+
+    // On connect and disconnect
+    addDocumentListener() {
         document.addEventListener("keyup", this.handleKeyUp)
+    }
+
+    removeDocumentListener() {
+        document.removeEventListener("keyup", this.handleKeyUp)
     }
 
     handleKeyUp(event) {
@@ -1783,8 +1847,9 @@ class NavigationHandler {
         return this.ms.getElement("searchbox")
     }
 
+    // Once, from the constructor
     addListener() {
-        this.ms.shadowRoot.addEventListener("keydown", event => this.handleKeyDown(event))
+        this.ms.shadowRoot.addEventListener("keydown", this.handleKeyDown)
     }
 
     handleKeyDown(event) {
@@ -2000,6 +2065,7 @@ class TooltipHandler {
         return this.tooltip?.matches(":popover-open")
     }
 
+    // Once, from the constructor
     addListener() {
         this.ms.shadowRoot.addEventListener("mouseover", this.handleMouseOver)
         this.ms.shadowRoot.addEventListener("mouseout", this.handleMouseOut)
@@ -2052,6 +2118,7 @@ class LabelTipHandler {
         return this.tip?.matches(":popover-open")
     }
 
+    // Once, from the constructor
     addListener() {
         this.ms.shadowRoot.addEventListener("mouseover", this.handleMouseOver)
         this.ms.shadowRoot.addEventListener("mouseout", this.handleMouseOut)
