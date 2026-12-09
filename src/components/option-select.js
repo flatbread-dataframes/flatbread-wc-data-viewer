@@ -2,11 +2,12 @@
 // and opens a listbox. Focus stays on the button; the list uses a highlight (aria-activedescendant).
 // The list is a manual popover, like the truncation tooltip: it takes no part in the light dismiss of an
 // auto popover around it (filter-combo's), and closes itself on a choice, on Escape and when focus leaves.
+// placeholder: the text on the button while the value matches no option; it is not in the list
 class OptionSelect extends HTMLElement {
     static _instanceCount = 0
 
     static get observedAttributes() {
-        return ["label"]
+        return ["label", "placeholder"]
     }
 
     constructor() {
@@ -38,7 +39,8 @@ class OptionSelect extends HTMLElement {
 
     attributeChangedCallback(name, oldValue, newValue) {
         if (oldValue === newValue) return
-        this.button?.setAttribute("aria-label", newValue ?? "")
+        if (name === "label") this.button?.setAttribute("aria-label", newValue ?? "")
+        else this.renderValue()
     }
 
     addEventListeners() {
@@ -156,6 +158,10 @@ class OptionSelect extends HTMLElement {
                 button:focus {
                     outline: none;
                 }
+                .text.placeholder {
+                    opacity: 0.6;
+                    font-style: italic;
+                }
                 .arrow {
                     flex: none;
                     margin-inline-start: auto;
@@ -229,7 +235,10 @@ class OptionSelect extends HTMLElement {
 
     renderValue() {
         if (!this.button) return
-        this.shadowRoot.querySelector(".text").textContent = this._options[this.selectedIndex]?.label ?? ""
+        const text = this.shadowRoot.querySelector(".text")
+        const option = this._options[this.selectedIndex]
+        text.textContent = option?.label ?? this.getAttribute("placeholder") ?? ""
+        text.classList.toggle("placeholder", !option)
         this.optionElements.forEach((option, i) => option.ariaSelected = String(i === this.selectedIndex))
     }
 
