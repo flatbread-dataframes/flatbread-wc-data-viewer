@@ -114,6 +114,7 @@ export class Stylesheet {
                 cursor: pointer;
                 color: inherit;
                 border-radius: 50%;
+                user-select: none;
             }
             button > span {
                 position: absolute;
@@ -144,9 +145,20 @@ export class Stylesheet {
 
             /* sort button */
             sort-button {
+                position: relative;
                 display: grid;
                 place-items: center;
                 margin-left: .125rem;
+            }
+            /* the position of each level, only when there are two or more: one of them is then priority 2.
+               Out of the flow, on the button's corner: the column widths are fixed when the table is measured */
+            thead:has(sort-button[sort-priority="2"]) sort-button[sort-priority]::after {
+                content: attr(sort-priority);
+                position: absolute;
+                top: -0.35em;
+                right: -0.45em;
+                font-size: 0.5em;
+                line-height: 1;
             }
             sort-button button {
                 opacity: 0;

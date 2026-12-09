@@ -1,6 +1,6 @@
 export class SortButton extends HTMLElement {
     static get observedAttributes() {
-        return ["sort-state"]
+        return ["sort-state", "sort-priority"]
     }
 
     constructor() {
@@ -8,6 +8,7 @@ export class SortButton extends HTMLElement {
         this.handleClick = this.handleClick.bind(this)
         this.handleKeydown = this.handleKeydown.bind(this)
         this._sortState = "none"
+        this._sortPriority = 0
     }
 
     connectedCallback() {
@@ -39,33 +40,42 @@ export class SortButton extends HTMLElement {
         if (name === "sort-state") {
             this._sortState = newValue ?? "none"
             this.updateMarker()
+        } else if (name === "sort-priority") {
+            this._sortPriority = Number(newValue ?? 0)
         }
     }
 
     // MARK: handlers
-    handleClick() {
-        this.cycleSort()
+    // Shift: change only this level of a sort on several levels
+    handleClick(event) {
+        this.cycleSort(event.shiftKey)
     }
 
+    // Escape removes only this level. Shift+Enter and Shift+Space are handled here: a click from the keyboard
+    // is not relied on to carry shiftKey
     handleKeydown(event) {
         if (event.key === "Escape" && this._sortState !== "none") {
             event.preventDefault()
             event.stopPropagation()
-            this.setSortAndNotify("none")
+            this.setSortAndNotify("none", true)
+        } else if (event.shiftKey && (event.key === "Enter" || event.key === " ")) {
+            event.preventDefault()
+            this.cycleSort(true)
         }
     }
 
     // MARK: sort
-    cycleSort() {
+    cycleSort(multi = false) {
         const next = { none: "asc", asc: "desc", desc: "none" }[this._sortState] ?? "asc"
-        this.setSortAndNotify(next)
+        this.setSortAndNotify(next, multi)
     }
 
-    // Composed: handled by the viewer, which writes the state back to every sort button
-    setSortAndNotify(sortState) {
+    // Composed: handled by the viewer, which writes the state back to every sort button.
+    // multi: change only this key's level instead of replacing the sort
+    setSortAndNotify(sortState, multi = false) {
         this.sortState = sortState
         this.dispatchEvent(new CustomEvent("sort-change", {
-            detail: { key: this.dataset.key, direction: sortState },
+            detail: { key: this.dataset.key, direction: sortState, multi },
             bubbles: true,
             composed: true
         }))
@@ -92,6 +102,19 @@ export class SortButton extends HTMLElement {
         this._sortState = value
         this.setAttribute("sort-state", value)
         this.updateMarker()
+    }
+
+    get sortPriority() {
+        return this._sortPriority
+    }
+
+    // 1-based position of this key's level in the sort; 0 (not sorted) removes the attribute. Whether the
+    // number shows is up to the table's stylesheet
+    set sortPriority(value) {
+        if (!Number.isInteger(value) || value < 0) return
+        this._sortPriority = value
+        if (value) this.setAttribute("sort-priority", value)
+        else this.removeAttribute("sort-priority")
     }
 }
 

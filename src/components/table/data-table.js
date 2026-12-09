@@ -212,6 +212,7 @@ export class DataTable extends HTMLElement {
         })
         this.shadowRoot.querySelectorAll("sort-button").forEach(button => {
             button.sortState = this.view.sortStateFor(button.dataset.key)
+            button.sortPriority = this.view.sortPriorityFor(button.dataset.key)
         })
     }
 
