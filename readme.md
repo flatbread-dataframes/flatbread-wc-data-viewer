@@ -207,6 +207,7 @@ Each filter takes an expression. Parts separated by commas are alternatives: a r
 
 - Unquoted parts ignore case. Inside quotes, commas, `*` and the keywords are plain text; a quote inside is doubled (`"Say ""hi"""`).
 - The ▾ button (or `Alt+Down`) opens the filter's popover. **Values** lists the values under the other filters, each with the number of rows that have it (left out in mostly-unique columns); ticked values are written as `="…"` parts. The control next to the search orders the list ascending, descending, or by how common the values are; with many values, this is how the most or least common ones come into view. **Expression** edits the whole expression and shows how each part is read, with the syntax at hand.
+- A filter stays active when its column is hidden. The row count then shows how many such filters there are (`268 of 1000 rows (1 hidden filter)`); hover over it to see them.
 
 ## Keyboard Shortcuts
 

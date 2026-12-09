@@ -1,6 +1,8 @@
 import "./action-button.js"
+import { HintTooltip } from "./hint-tooltip.js"
 import { baseSheet } from "../styles/base.js"
 import { interactiveSheet } from "../styles/interactive.js"
+import { tooltipSheet } from "../styles/tooltip.js"
 
 const componentSheet = new CSSStyleSheet()
 componentSheet.replaceSync(`
@@ -19,6 +21,12 @@ componentSheet.replaceSync(`
         font-size: 0.9em;
         font-family: monospace;
         opacity: 0.8;
+    }
+    /* filters on hidden columns: the hint lists them */
+    .hidden-filters {
+        text-decoration: underline dotted;
+        text-underline-offset: .2em;
+        cursor: help;
     }
     /* label and multi-selector wrap as one unit */
     .column-selection {
@@ -55,7 +63,8 @@ componentSheet.replaceSync(`
         --ms-min-width: 21rem;
         flex: none;
     }
-    [popover] {
+    /* the action popovers, not the hint tooltip */
+    [popover]:not(.tooltip) {
         margin: 0;
         margin-top: .25rem;
         padding: 0.5em;
@@ -66,7 +75,7 @@ componentSheet.replaceSync(`
         font: inherit;
         position-area: block-end span-inline-end;
     }
-    [popover]:popover-open {
+    [popover]:not(.tooltip):popover-open {
         display: flex;
         gap: 0.5em;
         align-items: center;
@@ -108,6 +117,7 @@ export class ControlPanel extends HTMLElement {
         this.handleResetWidthsClick = this.handleResetWidthsClick.bind(this)
         this.handlePopoverKeydown = this.handlePopoverKeydown.bind(this)
         this.handleMultiSelectorOpen = this.handleMultiSelectorOpen.bind(this)
+        this.hintTooltip = new HintTooltip(this, { targets: ".hidden-filters" })
         this._columnData = []
         this._selectedColumns = []
     }
@@ -131,6 +141,7 @@ export class ControlPanel extends HTMLElement {
         this.shadowRoot.addEventListener("keydown", this.handlePopoverKeydown)
         this.shadowRoot.addEventListener("ms-open", this.handleMultiSelectorOpen)
         this.addEventListener("keydown", this.handleKeydown)
+        this.hintTooltip.addEventListeners()
     }
 
     removeEventListeners() {
@@ -143,6 +154,7 @@ export class ControlPanel extends HTMLElement {
         this.shadowRoot.removeEventListener("keydown", this.handlePopoverKeydown)
         this.shadowRoot.removeEventListener("ms-open", this.handleMultiSelectorOpen)
         this.removeEventListener("keydown", this.handleKeydown)
+        this.hintTooltip.removeEventListeners()
     }
 
     // MARK: get/set
@@ -231,7 +243,8 @@ export class ControlPanel extends HTMLElement {
 
     // MARK: render
     render() {
-        this.shadowRoot.adoptedStyleSheets = [baseSheet, interactiveSheet, componentSheet]
+        this.hintTooltip.hide()     // its target is about to be replaced
+        this.shadowRoot.adoptedStyleSheets = [baseSheet, interactiveSheet, tooltipSheet, componentSheet]
         this.shadowRoot.innerHTML = `
             <div class="actions">
                 <div class="filter-actions" role="group" aria-labelledby="filters-label">
@@ -243,7 +256,7 @@ export class ControlPanel extends HTMLElement {
                 <action-button data-action="toggle-export">Export</action-button>
             </div>
             <div class="status-info">
-                <span id="row-count"></span>/
+                <span><span id="row-count"></span> <span class="hidden-filters" hidden></span></span>/
                 <span id="column-count"></span>
             </div>
             <div class="column-selection">
@@ -263,6 +276,7 @@ export class ControlPanel extends HTMLElement {
                 </div>
                 <button class="reset-widths">Reset column widths</button>
             </div>
+            ${HintTooltip.markup}
         `
         this.updateMultiSelector()
         this.updateCellLayout()
@@ -275,7 +289,7 @@ export class ControlPanel extends HTMLElement {
 
         if (!rowCountEl || !columnCountEl || !this._viewInfo) return
 
-        const { visibleRows, totalRows, visibleColumns, totalColumns } = this._viewInfo
+        const { visibleRows, totalRows, visibleColumns, totalColumns, hiddenFilters = [] } = this._viewInfo
 
         // Row count logic
         if (visibleRows === totalRows) {
@@ -290,6 +304,19 @@ export class ControlPanel extends HTMLElement {
         } else {
             columnCountEl.textContent = `${visibleColumns} of ${totalColumns} columns`
         }
+        this.updateHiddenFilters(hiddenFilters)
+    }
+
+    // Filters on hidden columns still narrow the rows: a count next to the rows, the filters in its hint
+    updateHiddenFilters(hiddenFilters) {
+        const element = this.shadowRoot.querySelector(".hidden-filters")
+        const count = hiddenFilters.length
+        element.hidden = count === 0
+        if (count === 0) this.hintTooltip.hide()
+        element.textContent = `(${count} hidden ${count === 1 ? "filter" : "filters"})`
+        element.dataset.hint = hiddenFilters
+            .map(({ column, expression }) => `${[column].flat().join(" / ")}: ${expression}`)
+            .join("\n")
     }
 
     updateToggleButton() {

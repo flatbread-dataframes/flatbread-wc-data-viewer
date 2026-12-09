@@ -77,6 +77,15 @@ export class View {
         return new Map(this._filters)
     }
 
+    // Filters on columns that are not shown (key → expression); index levels are always shown
+    get hiddenFilters() {
+        const shown = new Set(this.columns.sourceIlocs)
+        return new Map([...this._filters].filter(([key]) => {
+            const [axis, n] = parseKey(key)
+            return axis === "col" && !shown.has(n)
+        }))
+    }
+
     filterFor(key) {
         return this._filters.get(key) ?? ""
     }

@@ -759,7 +759,9 @@ export class FlatbreadDataViewer extends HTMLElement {
                 visibleRows: this.view.length,
                 totalRows: this.data.index.length,
                 visibleColumns: this.view.columns.length,
-                totalColumns: this.data.columns.length
+                totalColumns: this.data.columns.length,
+                hiddenFilters: [...this.view.hiddenFilters].map(([key, expression]) =>
+                    ({ column: this.view.targetOf(key).column, expression })),
             }
             controlPanel.updateClearButtonState(this.view.hasFilters)
         }
