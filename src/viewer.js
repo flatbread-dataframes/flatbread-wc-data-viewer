@@ -138,12 +138,11 @@ export class FlatbreadDataViewer extends HTMLElement {
     }
 
     // The view and the column widths are snapshots of the data; whether connected or not.
-    // New data also resets the user widths, as it resets the state
+    // Whether the state is kept is decided when the next view is built (get view)
     handleDataInvalidate() {
         this._viewNeedsUpdate = true
         this._renderNeeded = true
         this.invalidateColumnWidths()
-        this._userWidths.clear()
     }
 
     disconnectedCallback() {
@@ -271,14 +270,31 @@ export class FlatbreadDataViewer extends HTMLElement {
         this._data.setData(value)
     }
 
-    // Applying the pending state here covers every order of setting state, data and connecting the element
+    // Applying the pending state here covers every order of setting state, data and connecting the element.
+    // New data with the structure of the last view keeps its state; other data starts from the pending state
     get view() {
         if (!this._view || this._viewNeedsUpdate) {
+            const previous = this._view
+            const structure = this.structureOf(this.data)
             this._view = new View(this.data, { locale: this.options.locale })
             this._viewNeedsUpdate = false
-            if (this.data.hasColumns) this.applyPendingState()
+            if (previous && structure === this._structure) {
+                this.carryState(previous)
+            } else {
+                this._userWidths.clear()
+                if (this.data.hasColumns) this.applyPendingState()
+            }
+            this._structure = structure
         }
         return this._view
+    }
+
+    // What the state depends on: the column labels (in order) and the index level names; not the rows,
+    // dtypes or format options. Unnamed levels count by position
+    structureOf(data) {
+        const { columns, index } = data
+        const levels = index.ilevels.map(level => index.names?.[level] ?? null)
+        return JSON.stringify([columns.values, levels])
     }
 
     get viewMode() {
@@ -452,6 +468,12 @@ export class FlatbreadDataViewer extends HTMLElement {
         const pending = this._pending
         this._pending = {}
         this.applyState(pending)
+    }
+
+    // Same structure, so the keys of the previous view are valid for the new data as they are
+    carryState(previous) {
+        this.selectColumns(previous.columns.sourceIlocs)
+        this.view.setState({ filters: previous.filters, sort: previous.sort })
     }
 
     // Resolves labels and writes the state into the view, without rendering. Unknown labels are warned and left out

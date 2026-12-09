@@ -137,15 +137,22 @@ viewer.state = profiles["Overview"]
 | `currentRecord` | The record shown in the record view: `{ row, values }`, `values` as shown |
 | `currentRecordIndex` | Position of that record in the view (the record view's navigation state; changes with sorting and filtering) |
 
-State set before the data arrives is kept and applied to the data when it arrives; until then the getters return it as it was set (`selectedColumns` is `null` when hide or show was called, and `state` has only the keys that were set). New data resets filters, sort and columns. To keep them when the data is reloaded (the labels must still exist; unknown ones are warned and left out):
+State set before the data arrives is kept and applied to the data when it arrives; until then the getters return it as it was set (`selectedColumns` is `null` when hide or show was called, and `state` has only the keys that were set).
+
+New data with the same structure keeps the state: columns, filters, sort and column widths stay when the column labels (in order) and the index level names are the same, as when another year of the same table is loaded through `src`. The rows, dtypes and format options may differ. A filter is kept even when none of the new rows match it. New data with another structure resets the state. To start from scratch on data with the same structure, reset before the load:
+
+```js
+viewer.state = FlatbreadDataViewer.initialState
+viewer.setAttribute("src", url)
+```
+
+To carry the state over to data with a partly different structure, keep it in the host (labels that no longer exist are warned and left out; this renders the table twice per load):
 
 ```js
 let saved = null
 viewer.addEventListener("state-changed", event => saved = event.detail.state)
 viewer.addEventListener("data-changed", () => { if (saved) viewer.state = saved })
 ```
-
-This renders the table twice per load (once on load, once with the state). A built-in option is planned for when it is needed.
 
 ## Data Format
 
