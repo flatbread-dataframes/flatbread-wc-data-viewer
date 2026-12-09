@@ -24,9 +24,6 @@ export class ColumnSizer {
         this._values = []
         this._contents = []
         this._minimums = []
-        // User widths per override key (see keyOf), for the ColumnWidths object they were set on
-        this._overrides = new Map()
-        this._overridesSource = null
     }
 
     // MARK: get/set
@@ -34,8 +31,12 @@ export class ColumnSizer {
         return this.dataTable.view
     }
 
+    get dataViewer() {
+        return this.dataTable.dataViewer
+    }
+
     get columnWidths() {
-        return this.dataTable.dataViewer.columnWidths
+        return this.dataViewer.columnWidths
     }
 
     get root() {
@@ -105,43 +106,15 @@ export class ColumnSizer {
     }
 
     // MARK: user widths
-    // Override key of a view column: its source iloc, so user widths survive sort, filter and
-    // hiding columns. The one place to change for keys a host can persist (column labels).
+    // User widths are kept by the viewer, by column label (DataViewer.userWidthOf); this key of a
+    // view column is its source iloc, so they survive sort, filter and hiding columns
     keyOf(iloc) {
         return this.view.columns.sourceIlocs[iloc]
     }
 
     // User widths of the visible columns
     get userWidthCount() {
-        this.syncOverrides()
-        return this.view.columns.ilocs.filter(iloc => this._overrides.has(this.keyOf(iloc))).length
-    }
-
-    setOverride(key, width) {
-        this.syncOverrides()
-        this._overrides.set(key, width)
-    }
-
-    // Returns whether there was a user width
-    deleteOverride(key) {
-        this.syncOverrides()
-        return this._overrides.delete(key)
-    }
-
-    // All columns, also hidden ones; returns whether there were user widths
-    clearOverrides() {
-        this.syncOverrides()
-        const had = this._overrides.size > 0
-        this._overrides.clear()
-        return had
-    }
-
-    // User widths belong to the data they were set on: dropped with the ColumnWidths object
-    // (data, locale, na-rep), as RowWindow.widthsApplied drops row heights
-    syncOverrides() {
-        if (this._overridesSource === this.columnWidths) return
-        this._overrides.clear()
-        this._overridesSource = this.columnWidths
+        return this.view.columns.ilocs.filter(iloc => this.dataViewer.userWidthOf(this.keyOf(iloc)) !== undefined).length
     }
 
     // User width of the column at table position i, clamped to its minimum; null without one.
@@ -149,8 +122,7 @@ export class ColumnSizer {
     userWidthAt(i) {
         const iloc = i - this.indexCount
         if (iloc < 0) return null
-        this.syncOverrides()
-        const width = this._overrides.get(this.keyOf(iloc))
+        const width = this.dataViewer.userWidthOf(this.keyOf(iloc))
         return width === undefined ? null : Math.max(this._minimums[i], width)
     }
 

@@ -107,6 +107,9 @@ export class FlatbreadDataViewer extends HTMLElement {
         this._data = new Data()
         // State set through the API before there is data, as the host passed it; applied to the first view
         this._pending = {}
+        // User column widths in px by column label (as JSON, the key of Axis.lookup); kept when the
+        // view and the column widths are rebuilt, so they survive locale and na-rep changes
+        this._userWidths = new Map()
         this._eventCoordinator = new EventCoordinator(this)
         this._navigationController = new NavigationController(this)
         this._formatter = new Formatter(this.options)
@@ -134,11 +137,13 @@ export class FlatbreadDataViewer extends HTMLElement {
         if (this._renderNeeded) this.render()
     }
 
-    // The view and the column widths are snapshots of the data; whether connected or not
+    // The view and the column widths are snapshots of the data; whether connected or not.
+    // New data also resets the user widths, as it resets the state
     handleDataInvalidate() {
         this._viewNeedsUpdate = true
         this._renderNeeded = true
         this.invalidateColumnWidths()
+        this._userWidths.clear()
     }
 
     disconnectedCallback() {
@@ -322,6 +327,32 @@ export class FlatbreadDataViewer extends HTMLElement {
     get currentRecord() {
         const dataRecord = this.shadowRoot.querySelector("data-record")
         return dataRecord ? dataRecord.currentRecord : null
+    }
+
+    // MARK: user widths
+    // By source iloc of a data column, stored by its label: a repeated label shares one width
+    userWidthOf(col) {
+        return this._userWidths.get(this.userWidthKey(col))
+    }
+
+    setUserWidth(col, width) {
+        this._userWidths.set(this.userWidthKey(col), width)
+    }
+
+    // Returns whether there was a user width
+    deleteUserWidth(col) {
+        return this._userWidths.delete(this.userWidthKey(col))
+    }
+
+    // All columns, also hidden ones; returns whether there were user widths
+    clearUserWidths() {
+        const had = this._userWidths.size > 0
+        this._userWidths.clear()
+        return had
+    }
+
+    userWidthKey(col) {
+        return JSON.stringify(this.data.columns.values[col])
     }
 
     // MARK: api
