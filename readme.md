@@ -43,6 +43,8 @@ Load the component:
 - `cell-layout` - Cell layout:
     - "no-wrap" (default, columns fit their widest value)
     - "truncate" (columns fit their header; longer text is cut off with an ellipsis, numbers and dates are never cut off)
+    - "wrap" (text wraps within its column)
+    - also the `cellLayout` key of the state (see [API](#api))
 
 ## CSS Custom Properties
 
@@ -70,7 +72,7 @@ A level is identified the same way: `{ loc: name, iloc: level }` (`loc` is `null
 | Event | When | `detail` |
 |---|---|---|
 | `data-changed` | Data loaded or updated | The `Data` object |
-| `state-changed` | Columns, filters or sort changed, by the user or through the API | `{ state, source }`, see [API](#api) |
+| `state-changed` | Columns, filters, sort, column widths or cell layout changed, by the user or through the API | `{ state, source }`, see [API](#api) |
 | `cell-click` | Click on a cell | `{ source, value, text, ... }`, see below |
 | `row-data` | Shift+click on a row | `{ row, columns, values, texts }` |
 | `column-data` | Ctrl+click on a column | `{ column, dtype, rows, values, texts }`; on an index level `{ level, dtype, rows, values, texts }` |
@@ -107,11 +109,14 @@ viewer.clearFilters()
 
 viewer.sort = { column: "jaar", direction: "desc" } // "asc" or "desc"; null for no sort
 
+viewer.widths = [{ column: "naam", width: 240 }]    // px; [] gives every column its automatic width
+viewer.cellLayout = "wrap"                          // the cell-layout attribute
+
 // All of it as plain data, e.g. for a quick selection or a saved setting
-const saved = viewer.state                          // { columns, filters, sort }
+const saved = viewer.state                          // { columns, filters, sort, widths, cellLayout }
 viewer.state = { columns: ["naam"] }                // partial: keys left out are kept
 viewer.state = saved                                // one update and one render
-viewer.state = FlatbreadDataViewer.initialState     // all columns, no filters, no sort
+viewer.state = FlatbreadDataViewer.initialState     // all columns, no filters, no sort, automatic widths
 ```
 
 `state =` merges: a state saved from the getter has every key and replaces everything; a hand-written preset with only `filters` keeps the columns and the sort. For a preset that should replace, start from the initial state:
@@ -124,7 +129,9 @@ const profiles = {
 viewer.state = profiles["Overview"]
 ```
 
-`state-changed` fires after every change of columns, filters or sort, with `detail.state` (the full state, as the getter returns it) and `detail.source`: `"user"` (filter row, sort buttons, column selector, header ✕) or `"api"` (the properties and methods below). It fires on every keystroke in a filter. It does not fire for state set before the data arrives, nor when new data resets the state: `data-changed` covers both.
+`initialState` leaves out `cellLayout`: the layout is a display preference and stays when a host resets the state.
+
+`state-changed` fires after every change of columns, filters, sort, column widths or cell layout, with `detail.state` (the full state, as the getter returns it) and `detail.source`: `"user"` (filter row, sort buttons, column selector, header ✕, resizing a column, the layout popover) or `"api"` (the properties and methods below, and the `cell-layout` attribute). It fires on every keystroke in a filter, and once at the end of a column resize. A `state =` fires it once, whichever keys it sets. It does not fire for state set before the data arrives, nor when new data resets the state: `data-changed` covers both.
 
 | Property / method | Value |
 |---|---|
@@ -133,7 +140,9 @@ viewer.state = profiles["Overview"]
 | `filters` | `[{ column \| level \| ilevel, expression }]`; the getter names a level by its name when the name is unique |
 | `setFilter(target, expression)`, `clearFilters()` | One filter; all filters |
 | `sort` | `{ column \| level \| ilevel, direction }` or `null` |
-| `state` | `{ columns, filters, sort }`; setting it applies the keys that are given |
+| `widths` | `[{ column, width }]`: the column widths set by the user or the host, in px, hidden columns included; a group label sets each of its columns. A width is never below the column's minimum (its label cut to a few characters, or its widest number or date) |
+| `cellLayout` | `"no-wrap"`, `"wrap"` or `"truncate"`; the same as the `cell-layout` attribute, also before there is data |
+| `state` | `{ columns, filters, sort, widths, cellLayout }`; setting it applies the keys that are given |
 | `currentRecord` | The record shown in the record view: `{ row, values }`, `values` as shown |
 | `currentRecordIndex` | Position of that record in the view (the record view's navigation state; changes with sorting and filtering) |
 

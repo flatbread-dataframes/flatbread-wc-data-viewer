@@ -118,12 +118,12 @@ export class EventCoordinator {
         event.stopPropagation()
         const { key, expression } = event.detail
         this.dataViewer.view.setFilter(key, expression)
-        this.dataViewer.commitState({ columns: false }, "user")
+        this.dataViewer.commitState({ rows: true }, "user")
     }
 
     handleClearAllFilters() {
         this.dataViewer.view.clearFilters()
-        this.dataViewer.commitState({ columns: false }, "user")
+        this.dataViewer.commitState({ rows: true }, "user")
         this.dataViewer.focus()
     }
 
@@ -135,7 +135,7 @@ export class EventCoordinator {
     // MARK: @layout
     // Through the attribute, so a change from the control panel and one from the host take the same path
     handleCellLayoutChange(event) {
-        this.dataViewer.setAttribute("cell-layout", event.detail.cellLayout)
+        this.dataViewer.setCellLayout(event.detail.cellLayout, "user")
     }
 
     handleResetColumnWidths() {
@@ -147,7 +147,7 @@ export class EventCoordinator {
         event.stopPropagation()
         const { key, direction } = event.detail
         this.dataViewer.view.sort = direction === "none" ? null : { key, direction }
-        this.dataViewer.commitState({ columns: false }, "user")
+        this.dataViewer.commitState({ rows: true }, "user")
     }
 
     // MARK: @export

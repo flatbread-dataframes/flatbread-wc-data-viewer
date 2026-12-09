@@ -236,23 +236,23 @@ export class DataTable extends HTMLElement {
     }
 
     // MARK: user widths
-    // The table's entry points for user column widths (drag, reset, reset all); the viewer keeps them.
-    // key: ColumnSizer.keyOf(iloc)
+    // The table's entry points for user column widths (drag, reset, reset all); the viewer keeps them and
+    // commits them as user state. key: ColumnSizer.keyOf(iloc)
     get userWidthCount() {
         return this.columnSizer.userWidthCount
     }
 
     setColumnWidth(key, width) {
         this.dataViewer.setUserWidth(key, width)
-        this.commitColumnWidths()
+        this.dataViewer.commitState({ widths: true }, "user")
     }
 
     resetColumnWidth(key) {
-        if (this.dataViewer.deleteUserWidth(key)) this.commitColumnWidths()
+        if (this.dataViewer.deleteUserWidth(key)) this.dataViewer.commitState({ widths: true }, "user")
     }
 
     resetColumnWidths() {
-        if (this.dataViewer.clearUserWidths()) this.commitColumnWidths()
+        if (this.dataViewer.clearUserWidths()) this.dataViewer.commitState({ widths: true }, "user")
     }
 
     // Other widths, the same rows: the first visible row is kept

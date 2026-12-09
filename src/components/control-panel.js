@@ -309,8 +309,9 @@ export class ControlPanel extends HTMLElement {
         if (radio) radio.checked = true
     }
 
-    // Widths only change by dragging in the table, which closes the popover: updated when it opens
+    // Updated when the popover opens and when the widths change (DataViewer.commitState)
     updateResetWidths() {
+        if (!this.buttonResetWidths) return
         const count = this.userColumnWidthCount
         this.buttonResetWidths.textContent = count ? `Reset column widths (${count})` : "Reset column widths"
         this.buttonResetWidths.disabled = count === 0

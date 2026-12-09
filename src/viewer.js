@@ -91,9 +91,10 @@ export class FlatbreadDataViewer extends HTMLElement {
         }
     }
 
-    // No column selection, filters or sort; a new object each time, so a host cannot change a shared default
+    // No column selection, filters, sort or user widths; a new object each time, so a host cannot change a
+    // shared default. Without cellLayout: a display preference, kept when a host resets to this state
     static get initialState() {
-        return { columns: null, filters: [], sort: null }
+        return { columns: null, filters: [], sort: null, widths: [] }
     }
 
     constructor() {
@@ -110,6 +111,8 @@ export class FlatbreadDataViewer extends HTMLElement {
         // User column widths in px by column label (as JSON, the key of Axis.lookup); kept when the
         // view and the column widths are rebuilt, so they survive locale and na-rep changes
         this._userWidths = new Map()
+        // What a change of the cell-layout attribute reports in state-changed; null: the caller reports it
+        this._layoutSource = "api"
         this._eventCoordinator = new EventCoordinator(this)
         this._navigationController = new NavigationController(this)
         this._formatter = new Formatter(this.options)
@@ -186,12 +189,18 @@ export class FlatbreadDataViewer extends HTMLElement {
                 this.options.height = newValue ?? FlatbreadDataViewer.defaults.height
                 this.updateHeight()
                 return
-            case "cell-layout":
+            // The one path for the cell layout: the host's attribute, the popover and state (setCellLayout)
+            case "cell-layout": {
+                const previous = this.options.cellLayout
                 // anything else, including no attribute, is no-wrap
                 this.options.cellLayout = ["wrap", "truncate"].includes(newValue) ? newValue : "no-wrap"
                 this.dataTable?.updateCellLayout()
                 this.controlPanel?.updateCellLayout()
+                if (this.options.cellLayout !== previous && this._layoutSource && this.data.hasColumns) {
+                    this.notifyStateChanged(this._layoutSource)
+                }
                 return
+            }
         }
 
         // Styling-only attributes - update stylesheet
@@ -372,8 +381,8 @@ export class FlatbreadDataViewer extends HTMLElement {
     }
 
     // MARK: api
-    // Filters, sort and columns by label (see the readme). Before there is data, the state is kept as given
-    // and applied to the first data; the getters return it until then.
+    // Filters, sort, columns and widths by label (see the readme). Before there is data, the state is kept as
+    // given and applied to the first data; the getters return it until then. The cell layout needs no data.
     get filters() {
         if (!this.data.hasColumns) return this._pending.filters ?? []
         return [...this.view.filters].map(([key, expression]) => ({ ...this.view.targetOf(key), expression }))
@@ -394,7 +403,7 @@ export class FlatbreadDataViewer extends HTMLElement {
         const key = this.keyOf(target)
         if (!key) return
         this.view.setFilter(key, expression)
-        this.commitState({ columns: false })
+        this.commitState({ rows: true })
     }
 
     clearFilters() {
@@ -429,30 +438,71 @@ export class FlatbreadDataViewer extends HTMLElement {
         this.changeColumns({ hide: columns })
     }
 
+    // [{ column: label, width }]: user widths in px of the columns in the data, hidden ones too, in data order.
+    // A repeated label has one width, listed once
+    get widths() {
+        if (!this.data.hasColumns) return this._pending.widths ?? []
+        const { columns } = this.data
+        const widths = new Map()
+        for (const col of columns.ilocs) {
+            const width = this.userWidthOf(col)
+            if (width !== undefined) widths.set(this.userWidthKey(col), { column: columns.values[col], width })
+        }
+        return [...widths.values()]
+    }
+
+    // Replaces all user widths; a group label sets each of its columns. [] gives every column its automatic width
+    set widths(widths) {
+        this.state = { widths }
+    }
+
+    get cellLayout() {
+        return this.options.cellLayout
+    }
+
+    // "no-wrap" | "wrap" | "truncate"
+    set cellLayout(cellLayout) {
+        this.state = { cellLayout }
+    }
+
+    // Writes the attribute; source: what state-changed reports (null: the caller reports it)
+    setCellLayout(cellLayout, source = "api") {
+        this._layoutSource = source
+        this.setAttribute("cell-layout", cellLayout)
+        this._layoutSource = "api"
+    }
+
     showColumns(columns) {
         this.changeColumns({ show: columns })
     }
 
-    // { columns, filters, sort }: plain data, so a quick selection or a saved setting is a (partial) state.
-    // Keys left out are kept; one update and one render for the whole set.
+    // { columns, filters, sort, widths, cellLayout }: plain data, so a quick selection or a saved setting is a
+    // (partial) state. Keys left out are kept; one update, one render and one state-changed for the whole set.
     get state() {
+        const { cellLayout } = this
         if (!this.data.hasColumns) {
             const { columnChanges, ...pending } = this._pending
-            return pending
+            return { ...pending, cellLayout }
         }
-        return { columns: this.selectedColumns, filters: this.filters, sort: this.sort }
+        return { columns: this.selectedColumns, filters: this.filters, sort: this.sort, widths: this.widths, cellLayout }
     }
 
     set state(state) {
+        const { columns, filters, sort, widths, cellLayout } = state
+        if (cellLayout !== undefined) this.setCellLayout(cellLayout, null)
         if (!this.data.hasColumns) {
-            const { columns, filters, sort } = state
             if (columns !== undefined) this._pending = { ...this._pending, columns, columnChanges: [] }
             if (filters !== undefined) this._pending.filters = filters
             if (sort !== undefined) this._pending.sort = sort
+            if (widths !== undefined) this._pending.widths = widths
             return
         }
         this.applyState(state)
-        this.commitState({ columns: state.columns !== undefined })
+        this.commitState({
+            columns: columns !== undefined,
+            rows: filters !== undefined || sort !== undefined,
+            widths: widths !== undefined,
+        })
     }
 
     changeColumns(change) {
@@ -476,8 +526,9 @@ export class FlatbreadDataViewer extends HTMLElement {
         this.view.setState({ filters: previous.filters, sort: previous.sort })
     }
 
-    // Resolves labels and writes the state into the view, without rendering. Unknown labels are warned and left out
-    applyState({ columns, columnChanges = [], filters, sort }) {
+    // Resolves labels and writes the state into the view and the user widths, without rendering.
+    // Unknown labels are warned and left out
+    applyState({ columns, columnChanges = [], filters, sort, widths }) {
         if (columns !== undefined || columnChanges.length) {
             let ilocs = columns === undefined ? this.view.columns.sourceIlocs
                 : columns === null ? this.data.columns.ilocs
@@ -500,18 +551,31 @@ export class FlatbreadDataViewer extends HTMLElement {
                 sort: sort === undefined ? undefined : this.sortFor(sort),
             })
         }
+        if (widths !== undefined) {
+            this.clearUserWidths()
+            for (const { column, width } of widths) {
+                if (!(Number.isFinite(width) && width > 0)) {
+                    console.warn("flatbread-data-viewer: a width must be a positive number of px", { column, width })
+                    continue
+                }
+                for (const col of this.locateColumns([column])) this.setUserWidth(col, width)
+            }
+        }
     }
 
-    // Renders what changed: a column change rebuilds the table, a filter or sort change the rows.
+    // Renders what changed: a column change rebuilds the table (widths included), a filter or sort change the
+    // rows, a width change the column widths. The cell layout renders itself (attributeChangedCallback).
     // source: "api" for the setters, "user" for changes from the table and the control panel
-    commitState({ columns }, source = "api") {
+    commitState({ columns = false, rows = false, widths = false }, source = "api") {
         if (columns) {
             this.dataTable?.render()
             this.updateDataRecord()
             this.updateControlPanel()
         } else {
-            this.updateRows()
+            if (widths) this.dataTable?.commitColumnWidths()
+            if (rows) this.updateRows()
         }
+        if (columns || widths) this.controlPanel?.updateResetWidths()
         this.notifyStateChanged(source)
     }
 
