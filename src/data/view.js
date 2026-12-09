@@ -5,6 +5,9 @@ import { createPredicate } from "./filter.js"
 export const columnKey = iloc => `col:${iloc}`
 export const levelKey = level => `level:${level}`
 
+// A sort is a list of levels [{ key, direction }]; copied in and out, so no caller shares its entries
+const copySort = sort => sort.map(({ key, direction }) => ({ key, direction }))
+
 const parseKey = key => {
     const [axis, n] = key.split(":")
     return [axis, Number(n)]
@@ -15,7 +18,7 @@ export class View {
         this.data = data
         this._locale = locale
         this._filters = new Map()   // key → expression
-        this._sort = null           // { key, direction }
+        this._sort = []             // [{ key, direction }], the first level decides first
 
         // Source ilocs of the visible rows, in view order; written only by update()
         this._visibleIndices = data.index.ilocs
@@ -65,7 +68,7 @@ export class View {
     // The sort order depends on the locale
     set locale(value) {
         this._locale = value
-        if (this._sort) this.update()
+        if (this._sort.length) this.update()
     }
 
     get hasFilters() {
@@ -101,18 +104,33 @@ export class View {
         this.update()
     }
 
+    // [{ key, direction }]; a copy, [] for no sort
     get sort() {
-        return this._sort
+        return copySort(this._sort)
     }
 
-    // { key, direction } or null
     set sort(sort) {
-        this._sort = sort
+        this._sort = copySort(sort)
         this.update()
     }
 
+    // A sort button: plain replaces the sort with this key; multi changes only this key's level, in place,
+    // removed on "none", appended when it is new. direction: "asc", "desc" or "none"
+    changeSort(key, direction, multi = false) {
+        const level = direction === "none" ? [] : [{ key, direction }]
+        const at = this._sort.findIndex(sort => sort.key === key)
+        if (!multi) this.sort = level
+        else if (at === -1) this.sort = [...this._sort, ...level]
+        else this.sort = this._sort.toSpliced(at, 1, ...level)
+    }
+
     sortStateFor(key) {
-        return this._sort?.key === key ? this._sort.direction : "none"
+        return this._sort.find(sort => sort.key === key)?.direction ?? "none"
+    }
+
+    // 1-based position of the key's level in the sort; 0 when the key is not sorted
+    sortPriorityFor(key) {
+        return this._sort.findIndex(sort => sort.key === key) + 1
     }
 
     // Replaces the filters (a Map key → expression) and/or the sort in one update; what is left out is kept
@@ -120,7 +138,7 @@ export class View {
         if (filters !== undefined) {
             this._filters = new Map([...filters].filter(([, expression]) => expression.trim()))
         }
-        if (sort !== undefined) this._sort = sort
+        if (sort !== undefined) this._sort = copySort(sort)
         this.update()
     }
 
@@ -156,14 +174,25 @@ export class View {
         const predicate = createPredicate(this._filters, key => this.valueGetter(key))
         const ilocs = this.data.index.ilocs
         this._visibleIndices = predicate ? ilocs.filter(predicate) : ilocs
-        if (this._sort) this.sortRows(this._sort)
+        if (this._sort.length) this.sortRows(this._sort)
         this.invalidateCache()
     }
 
-    sortRows({ key, direction }) {
-        const valueAt = this.valueGetter(key)
-        const compare = sortComparator(createComparator(this.dtypeOf(key), this.locale), direction)
-        this._visibleIndices.sort((a, b) => compare(valueAt(a), valueAt(b)))
+    // Level by level: a later level decides only ties on all earlier ones; ties on every level keep data order
+    // (the sort is stable). The comparators are built once, not per comparison
+    sortRows(sort) {
+        const comparators = sort.map(({ key, direction }) => {
+            const valueAt = this.valueGetter(key)
+            const compare = sortComparator(createComparator(this.dtypeOf(key), this.locale), direction)
+            return (a, b) => compare(valueAt(a), valueAt(b))
+        })
+        this._visibleIndices.sort((a, b) => {
+            for (const compare of comparators) {
+                const result = compare(a, b)
+                if (result) return result
+            }
+            return 0
+        })
     }
 
     // Unique non-null values of a column or index level in the rows that pass every other filter,

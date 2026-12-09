@@ -412,8 +412,8 @@ export class FlatbreadDataViewer extends HTMLElement {
 
     get sort() {
         if (!this.data.hasColumns) return this._pending.sort ?? null
-        const sort = this.view.sort
-        return sort && { ...this.view.targetOf(sort.key), direction: sort.direction }
+        const [sort] = this.view.sort
+        return sort ? { ...this.view.targetOf(sort.key), direction: sort.direction } : null
     }
 
     // { column | level | ilevel, direction: "asc" | "desc" } or null
@@ -605,14 +605,14 @@ export class FlatbreadDataViewer extends HTMLElement {
     }
 
     sortFor(sort) {
-        if (sort === null) return null
+        if (sort === null) return []
         const { direction, ...target } = sort
         if (direction !== "asc" && direction !== "desc") {
             console.warn("flatbread-data-viewer: sort direction must be \"asc\" or \"desc\"", sort)
             return this.view.sort
         }
         const key = this.keyOf(target)
-        return key ? { key, direction } : this.view.sort
+        return key ? [{ key, direction }] : this.view.sort
     }
 
     // MARK: render

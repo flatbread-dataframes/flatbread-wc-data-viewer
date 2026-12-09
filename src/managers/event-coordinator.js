@@ -145,8 +145,8 @@ export class EventCoordinator {
     // MARK: @sort
     handleSortChange(event) {
         event.stopPropagation()
-        const { key, direction } = event.detail
-        this.dataViewer.view.sort = direction === "none" ? null : { key, direction }
+        const { key, direction, multi } = event.detail
+        this.dataViewer.view.changeSort(key, direction, multi)
         this.dataViewer.commitState({ rows: true }, "user")
     }
 
