@@ -94,7 +94,7 @@ export class FlatbreadDataViewer extends HTMLElement {
     // No column selection, filters, sort or user widths; a new object each time, so a host cannot change a
     // shared default. Without cellLayout: a display preference, kept when a host resets to this state
     static get initialState() {
-        return { columns: null, filters: [], sort: null, widths: [] }
+        return { columns: null, filters: [], sort: [], widths: [] }
     }
 
     constructor() {
@@ -410,13 +410,12 @@ export class FlatbreadDataViewer extends HTMLElement {
         this.filters = []
     }
 
+    // [{ column | level | ilevel, direction: "asc" | "desc" }], the first level decides first; [] for no sort
     get sort() {
-        if (!this.data.hasColumns) return this._pending.sort ?? null
-        const [sort] = this.view.sort
-        return sort ? { ...this.view.targetOf(sort.key), direction: sort.direction } : null
+        if (!this.data.hasColumns) return this._pending.sort ?? []
+        return this.view.sort.map(({ key, direction }) => ({ ...this.view.targetOf(key), direction }))
     }
 
-    // { column | level | ilevel, direction: "asc" | "desc" } or null
     set sort(sort) {
         this.state = { sort }
     }
@@ -488,6 +487,12 @@ export class FlatbreadDataViewer extends HTMLElement {
     }
 
     set state(state) {
+        // checked before data too, so the getters always return a list
+        if (state.sort !== undefined && !Array.isArray(state.sort)) {
+            console.warn("flatbread-data-viewer: sort must be a list of { column | level | ilevel, direction }", state.sort)
+            const { sort, ...rest } = state
+            state = rest
+        }
         const { columns, filters, sort, widths, cellLayout } = state
         if (cellLayout !== undefined) this.setCellLayout(cellLayout, null)
         if (!this.data.hasColumns) {
@@ -604,15 +609,25 @@ export class FlatbreadDataViewer extends HTMLElement {
         return key
     }
 
+    // Keys of a sort list. A level with a bad direction, an unknown target or a key that is already in the
+    // list ({ level } and { ilevel } of one level too) is warned and left out; the rest is applied
     sortFor(sort) {
-        if (sort === null) return []
-        const { direction, ...target } = sort
-        if (direction !== "asc" && direction !== "desc") {
-            console.warn("flatbread-data-viewer: sort direction must be \"asc\" or \"desc\"", sort)
-            return this.view.sort
+        const levels = []
+        for (const level of sort) {
+            const { direction, ...target } = level
+            if (direction !== "asc" && direction !== "desc") {
+                console.warn("flatbread-data-viewer: sort direction must be \"asc\" or \"desc\"", level)
+                continue
+            }
+            const key = this.keyOf(target)
+            if (!key) continue
+            if (levels.some(other => other.key === key)) {
+                console.warn("flatbread-data-viewer: sorted twice, using the first", level)
+                continue
+            }
+            levels.push({ key, direction })
         }
-        const key = this.keyOf(target)
-        return key ? [{ key, direction }] : this.view.sort
+        return levels
     }
 
     // MARK: render

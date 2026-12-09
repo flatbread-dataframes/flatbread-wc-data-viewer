@@ -97,6 +97,7 @@ Filters, sort and columns are set and read by label, like the identities in the 
 - An **index level** is `{ level: name }` or `{ ilevel: n }` (its position; for unnamed levels or repeated names).
 - Labels match exactly: `2024` and `"2024"` are different labels.
 - Unknown labels are left out with a `console.warn`. A filter or sort on a repeated column label uses the first match (warned); a column selection takes every match.
+- A sort is a list of levels: the first decides, the next one decides its ties, and so on; rows that tie on every level keep their order in the data. A level with a bad direction, an unknown label or a column or level that is already in the list is left out with a `console.warn`; the rest is applied. A `sort` that is not a list is warned and ignored.
 
 ```js
 viewer.selectedColumns = ["naam", "jaar"]          // the visible columns; [] shows only the index, null all columns
@@ -107,7 +108,7 @@ viewer.filters = [{ column: "jaar", expression: "2023, 2024" }, { level: "land",
 viewer.setFilter({ ilevel: 0 }, "a")                // a blank expression removes the filter
 viewer.clearFilters()
 
-viewer.sort = { column: "jaar", direction: "desc" } // "asc" or "desc"; null for no sort
+viewer.sort = [{ column: "jaar", direction: "desc" }, { column: "naam", direction: "asc" }] // [] for no sort
 
 viewer.widths = [{ column: "naam", width: 240 }]    // px; [] gives every column its automatic width
 viewer.cellLayout = "wrap"                          // the cell-layout attribute
@@ -139,7 +140,7 @@ viewer.state = profiles["Overview"]
 | `hideColumns(labels)`, `showColumns(labels)` | Hide or show columns or groups |
 | `filters` | `[{ column \| level \| ilevel, expression }]`; the getter names a level by its name when the name is unique |
 | `setFilter(target, expression)`, `clearFilters()` | One filter; all filters |
-| `sort` | `{ column \| level \| ilevel, direction }` or `null` |
+| `sort` | `[{ column \| level \| ilevel, direction }]`, first level first; `[]` for no sort |
 | `widths` | `[{ column, width }]`: the column widths set by the user or the host, in px, hidden columns included; a group label sets each of its columns. A width is never below the column's minimum (its label cut to a few characters, or its widest number or date) |
 | `cellLayout` | `"no-wrap"`, `"wrap"` or `"truncate"`; the same as the `cell-layout` attribute, also before there is data |
 | `state` | `{ columns, filters, sort, widths, cellLayout }`; setting it applies the keys that are given |
@@ -216,6 +217,12 @@ Each filter takes an expression. Parts separated by commas are alternatives: a r
 - `Ctrl+R` - Toggle table/record view
 - `Escape` - Clear all filters
 - Arrow keys - Navigate between elements
+
+On a sort button:
+
+- Click, `Enter` or `Space` - Sort on this column or index level only: ascending, descending, off
+- Shift+click, `Shift+Enter` or `Shift+Space` - Add this column as the next sort level, or change its direction in place; off removes it. With two or more levels, each button shows its position
+- `Escape` - Remove this sort level
 
 In a filter:
 
