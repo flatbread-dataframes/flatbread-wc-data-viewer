@@ -3,10 +3,13 @@ import gzip
 import json
 import uuid
 from pathlib import Path
+from typing import Self
 
 import numpy as np
 import pandas as pd
 from jinja2 import Environment, FileSystemLoader
+
+from flatbread_dataviewer.config import DEFAULTS, SETTINGS
 
 # gzip level for the notebook payload: 6 is about as small as 9 at less than half the time
 COMPRESS_LEVEL = 6
@@ -15,6 +18,16 @@ COMPRESS_LEVEL = 6
 JS_VERSION = "1"
 # load the JS from here instead, e.g. the GitHub Pages build of main while working on the JS
 VIEWER_URL = None
+
+# settings also read from the root of .flatbread.json, shared with flatbread; the dataviewer section overrides them
+SHARED_SETTINGS = ("locale", "na_rep")
+# settings the template uses itself instead of passing them on as viewer attributes
+TEMPLATE_SETTINGS = ("clipboard_separator",)
+# the values the viewer accepts, checked when set so the error is not swallowed by _repr_html_
+CHOICES = {
+    "cell_layout": ("no-wrap", "wrap", "truncate"),
+    "view": ("table", "record"),
+}
 
 
 def clean_value(value):
@@ -44,20 +57,28 @@ class ViewAccessor:
     Registered as `df.viewer` / `s.viewer`. Converts pandas objects to the JSON
     format expected by <data-viewer> and provides Jupyter rendering via _repr_html_.
 
+    Viewing options come from the "dataviewer" section of .flatbread.json (user and
+    project level), from `flatbread_dataviewer.DEFAULTS.update_runtime(...)`, and for one
+    view from the chainable setters. They are resolved when the viewer renders.
+
     Format options can be set via `df.viewer.format_options` to control number/date
     formatting per column. Keys are column names (or tuple prefixes for MultiIndex
     columns), values are dicts passed through to the viewer's formatter.
 
     Usage:
-        df.viewer                          # renders in Jupyter
-        df.viewer.get_json()               # JSON string for <data-viewer src="...">
-        df.viewer.data_spec                # raw dict before serialization
-        df.viewer.format_options = {...}   # set per-column formatting
+        df.viewer                                   # renders in Jupyter
+        df.viewer.set_height("300px").set_cell_layout("wrap")
+        df.viewer.configure_display(hide_row_borders=True)
+        df.viewer.get_json()                        # JSON string for <data-viewer src="...">
+        df.viewer.data_spec                         # raw dict before serialization
+        df.viewer.format_options = {...}            # set per-column formatting
     """
     def __init__(self, pandas_obj):
         self._obj = pandas_obj
         template_dir = Path(__file__).parent / "templates"
         self._jinja_env = Environment(loader=FileSystemLoader(template_dir))
+        # settings for this view, set through the chain; None falls back to the config
+        self._settings = {}
 
     @property
     def data_spec(self):
@@ -69,6 +90,123 @@ class ViewAccessor:
         """
         return self._prepare_data()
 
+    @property
+    def settings(self) -> dict:
+        """The viewing options as they apply now.
+
+        Resolved from package defaults, user config, project config, runtime updates and
+        the setters on this accessor, later ones overriding earlier ones. Settings that
+        are not set (None) are absent: the viewer then uses its own default.
+        """
+        config = DEFAULTS.config
+        return (
+            {key: config[key] for key in SHARED_SETTINGS if config.get(key) is not None}
+            | {key: value for key, value in config["dataviewer"].items() if value is not None}
+            | {key: value for key, value in self._settings.items() if value is not None}
+        )
+
+    # region settings
+    def configure_display(self, **kwargs) -> Self:
+        """Set several viewing options at once.
+
+        Takes the setting names of the "dataviewer" section of .flatbread.json: height,
+        locale, na_rep, cell_layout, view, hide_group_borders, hide_row_borders,
+        hide_thead_border, hide_index_border, hide_filter_row, list_separator,
+        clipboard_separator. None falls back to the config.
+
+        Raises on an unknown setting or an invalid value, before anything is set.
+
+        Examples
+        --------
+        >>> df.viewer.configure_display(height="300px", hide_row_borders=True)
+        """
+        unknown = kwargs.keys() - set(SETTINGS)
+        if unknown:
+            raise TypeError(f"configure_display() got unknown settings: {', '.join(sorted(unknown))}")
+        for key, value in kwargs.items():
+            self._validate(key, value)
+        self._settings.update(kwargs)
+        return self
+
+    def set_height(self, height: str | None) -> Self:
+        """Set the height of the viewer as a CSS length, e.g. "400px" """
+        return self._set("height", height)
+
+    def set_locale(self, locale: str | None) -> Self:
+        """Set the locale for number and date formatting, e.g. "nl-NL" """
+        return self._set("locale", locale)
+
+    def set_na_rep(self, na_rep: str | None) -> Self:
+        """Set the text shown for missing values"""
+        return self._set("na_rep", na_rep)
+
+    def set_cell_layout(self, cell_layout: str | None) -> Self:
+        """Set how cells handle long text: "no-wrap", "wrap" or "truncate" """
+        return self._set("cell_layout", cell_layout)
+
+    def set_view(self, view: str | None) -> Self:
+        """Show the data as a "table" or one "record" at a time"""
+        return self._set("view", view)
+
+    def set_list_separator(self, separator: str | None) -> Self:
+        """Set the separator that joins list values inside a cell"""
+        return self._set("list_separator", separator)
+
+    def set_clipboard_separator(self, separator: str | None) -> Self:
+        """Set the separator between values when a row or column is copied"""
+        return self._set("clipboard_separator", separator)
+
+    def hide_borders(self, hide: bool | None = True) -> Self:
+        """Hide all borders: between column groups, between rows, below the header and after the index"""
+        for key in ("hide_group_borders", "hide_row_borders", "hide_thead_border", "hide_index_border"):
+            self._set(key, hide)
+        return self
+
+    def show_group_borders(self, show: bool | None = True) -> Self:
+        """Show or hide the vertical borders between column groups"""
+        return self._set("hide_group_borders", self._negate(show))
+
+    def show_row_borders(self, show: bool | None = True) -> Self:
+        """Show or hide the horizontal borders between rows"""
+        return self._set("hide_row_borders", self._negate(show))
+
+    def show_thead_border(self, show: bool | None = True) -> Self:
+        """Show or hide the border below the header"""
+        return self._set("hide_thead_border", self._negate(show))
+
+    def show_index_border(self, show: bool | None = True) -> Self:
+        """Show or hide the border between the index and the data"""
+        return self._set("hide_index_border", self._negate(show))
+
+    def show_filter_row(self, show: bool | None = True) -> Self:
+        """Show or hide the row of filter inputs below the header"""
+        return self._set("hide_filter_row", self._negate(show))
+
+    def _set(self, key, value) -> Self:
+        self._validate(key, value)
+        self._settings[key] = value
+        return self
+
+    @staticmethod
+    def _validate(key, value):
+        if value is not None and key in CHOICES and value not in CHOICES[key]:
+            raise ValueError(f"{key} must be one of {', '.join(CHOICES[key])}; got {value!r}")
+
+    @staticmethod
+    def _negate(show):
+        # the settings say "hide"; None stays None (falls back to the config)
+        return None if show is None else not show
+
+    @staticmethod
+    def _attributes(settings) -> dict:
+        """The viewer's attributes: kebab-case names, True as an empty value, False left out"""
+        return {
+            key.replace("_", "-"): "" if value is True else str(value)
+            for key, value in settings.items()
+            if key not in TEMPLATE_SETTINGS and value is not False
+        }
+
+    # region format
     @property
     def format_options(self):
         """Per-column format options stored in df.attrs.
@@ -194,6 +332,7 @@ class ViewAccessor:
         """Render as HTML for Jupyter display"""
         try:
             viewer_id = f"viewer-{uuid.uuid4()}"
+            settings = self.settings
 
             template = self._jinja_env.get_template("viewer.jinja.html")
             return template.render(
@@ -201,6 +340,9 @@ class ViewAccessor:
                 payload=self.get_payload(),
                 js_version=JS_VERSION,
                 viewer_url=VIEWER_URL,
+                attributes=self._attributes(settings),
+                # null in a config file unsets it, but the clipboard handlers need a separator
+                clipboard_separator=settings.get("clipboard_separator", ";"),
             )
         except Exception as e:
             return f"<div style='color: red;'>Error rendering data viewer: {e}</div>"

@@ -35,16 +35,18 @@ const gunzip = bytes => new Response(
 ).text()
 
 const viewer = document.createElement("flatbread-data-viewer")
-viewer.setAttribute("height", "600px")
+for (const [name, value] of Object.entries({{ attributes | tojson }})) viewer.setAttribute(name, value)
 viewer.data = JSON.parse(await gunzip(fromBase64("{{ payload }}")))
 
+const CLIPBOARD_SEPARATOR = {{ clipboard_separator | tojson }}
+
 viewer.addEventListener("row-data", event => {
-  const rowText = event.detail.values.join(";")
+  const rowText = event.detail.values.join(CLIPBOARD_SEPARATOR)
   navigator.clipboard.writeText(rowText)
 })
 
 viewer.addEventListener("column-data", event => {
-  const columnText = event.detail.values.join(";")
+  const columnText = event.detail.values.join(CLIPBOARD_SEPARATOR)
   navigator.clipboard.writeText(columnText)
 })
 
