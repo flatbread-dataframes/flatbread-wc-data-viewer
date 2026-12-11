@@ -1,1 +1,2 @@
 import flatbread_dataviewer.accessor
+from flatbread_dataviewer.config import DEFAULTS

@@ -1,0 +1,16 @@
+{
+    "dataviewer": {
+        "height": "600px",
+        "locale": null,
+        "na_rep": null,
+        "cell_layout": null,
+        "view": null,
+        "hide_group_borders": null,
+        "hide_row_borders": null,
+        "hide_thead_border": null,
+        "hide_index_border": null,
+        "hide_filter_row": null,
+        "list_separator": null,
+        "clipboard_separator": ";"
+    }
+}
