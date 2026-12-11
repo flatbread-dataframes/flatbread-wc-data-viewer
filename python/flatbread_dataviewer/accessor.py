@@ -1,6 +1,7 @@
 import base64
 import gzip
 import json
+import sys
 import uuid
 from pathlib import Path
 from typing import Self
@@ -18,6 +19,28 @@ COMPRESS_LEVEL = 6
 JS_VERSION = "1"
 # load the JS from here instead, e.g. the GitHub Pages build of main while working on the JS
 VIEWER_URL = None
+
+def flatbread_formats(method: str | None = None):
+    """flatbread's format functions (flatbread.output.formats), or None without flatbread.
+
+    Imported only for .format and .format_columns (given their name as method, they raise
+    without flatbread). At render, flatbread is used only when it is already imported: a frame
+    can only carry attrs["flatbread"] when flatbread made it, and so rendering a plain frame
+    does not import flatbread (and register df.pita) as a side effect.
+    """
+    if method is None and "flatbread" not in sys.modules:
+        return None
+    try:
+        import flatbread.output.formats as formats
+        formats.resolve_html_formats   # flatbread before 0.4.0 has no public format resolution
+        return formats
+    except (ImportError, AttributeError) as error:
+        if method is None:
+            return None
+        raise ImportError(
+            f"df.viewer.{method} needs flatbread>=0.4.0: pip install flatbread-dataviewer[flatbread]"
+        ) from error
+
 
 # settings also read from the root of .flatbread.json, shared with flatbread; the dataviewer section overrides them
 SHARED_SETTINGS = ("locale", "na_rep")
@@ -69,6 +92,7 @@ class ViewAccessor:
         df.viewer                                   # renders in Jupyter
         df.viewer.set_height("300px").set_cell_layout("wrap")
         df.viewer.configure_display(hide_row_borders=True)
+        df.viewer.format("price", "currency_eur")   # needs flatbread
         df.viewer.get_json()                        # JSON string for <data-viewer src="...">
         df.viewer.data_spec                         # raw dict before serialization
         df.viewer.format_options = {...}            # set per-column formatting
@@ -79,6 +103,8 @@ class ViewAccessor:
         self._jinja_env = Environment(loader=FileSystemLoader(template_dir))
         # settings for this view, set through the chain; None falls back to the config
         self._settings = {}
+        # format options per column label or index level name, set through the chain
+        self._formats = {}
 
     @property
     def data_spec(self):
@@ -207,9 +233,54 @@ class ViewAccessor:
         }
 
     # region format
+    def format(self, key, format_spec: str | dict | None) -> Self:
+        """Set the format of a column or index level. Needs flatbread.
+
+        Parameters
+        ----------
+        key : Any
+            Column label or index level name.
+        format_spec : str | dict | None
+            A preset or output format name from flatbread's config (e.g. "currency_eur",
+            "percentage"), or a dict of Intl.NumberFormat / DateTimeFormat options.
+            None falls back to format_options and flatbread's metadata.
+
+        Raises when called: on an unknown key or name, or a preset that does not fit the dtype.
+
+        Examples
+        --------
+        >>> df.viewer.format("price", "currency_eur").format("share", {"style": "percent"})
+        """
+        formats = flatbread_formats("format")
+        self._formats[key] = formats.expand_format(self._obj, key, format_spec)
+        return self
+
+    def format_columns(self, formats_spec) -> Self:
+        """Set the format of several columns and index levels at once. Needs flatbread.
+
+        Parameters
+        ----------
+        formats_spec : str, dict, list or callable
+            - str: the same format for every column
+            - dict: names or patterns to formats, matched against column labels and
+              index level names (a substring of a string label, a tuple prefix, or one
+              level of a tuple label); when several patterns match, the last one wins
+            - list: one format per column, in column order
+            - callable: takes the frame and returns one of the above
+
+        Examples
+        --------
+        >>> df.viewer.format_columns({"price": "currency_eur", "pct": "percentage"})
+        """
+        formats = flatbread_formats("format_columns")
+        self._formats.update(formats.expand_formats(self._obj, formats_spec))
+        return self
+
     @property
     def format_options(self):
         """Per-column format options stored in df.attrs.
+
+        Deprecated: use .format() and .format_columns(), which take precedence over these.
 
         Keys are column names (str) or tuple prefixes for MultiIndex columns.
         Values are dicts passed to the viewer's formatter, e.g.
@@ -245,6 +316,7 @@ class ViewAccessor:
     def _prepare_data(self) -> dict:
         """Convert pandas object to data-viewer format"""
         df = self._obj.to_frame() if isinstance(self._obj, pd.Series) else self._obj
+        column_formats, index_formats = self._resolve_formats(df)
 
         return {
             "values": [
@@ -255,13 +327,13 @@ class ViewAccessor:
                 "values": list(df.columns),
                 "names": list(df.columns.names),
                 "dtypes": self._get_column_dtypes(df),
-                "formatOptions": [self._resolve_format_option(col) for col in df.columns],
+                "formatOptions": column_formats,
             },
             "index": {
                 "values": list(df.index),
                 "names": list(df.index.names),
                 "dtypes": self._get_index_dtypes(df),
-                "formatOptions": self._get_index_format_options(df),
+                "formatOptions": index_formats,
             },
         }
 
@@ -294,6 +366,20 @@ class ViewAccessor:
             else:
                 dtypes.append(None)
         return dtypes
+
+    def _resolve_formats(self, df):
+        """Format options per column and per index level. Per key, the first that is set:
+        .format / .format_columns, format_options, then flatbread's attrs formats and panels.
+        """
+        column_formats = [self._resolve_format_option(col) for col in df.columns]
+        index_formats = self._get_index_format_options(df)
+        formats = flatbread_formats()
+        if formats is None:
+            return column_formats, index_formats
+        legacy = dict(zip(df.columns, column_formats)) | dict(zip(df.index.names, index_formats))
+        # None or {} from .format is not set: it must not hide format_options
+        explicit = legacy | {key: options for key, options in self._formats.items() if options}
+        return formats.resolve_html_formats(df, explicit, smart_labels=False)
 
     def _get_index_format_options(self, df):
         return [

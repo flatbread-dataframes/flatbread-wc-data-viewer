@@ -1,4 +1,5 @@
-# Runs the Python test suite against pandas 2 (oldest supported Python) and pandas 3. Also called by publish.yml before a release.
+# Runs the Python test suite against pandas 2 (oldest supported Python, without flatbread) and pandas 3
+# (with the flatbread extra). Also called by publish.yml before a release.
 name: tests
 
 on:
@@ -22,9 +23,12 @@ jobs:
           # 3.12 is the oldest Python supported, the same as flatbread
           - python: "3.12"
             pandas: "pandas>=2,<3"
+            package: "."
+          # the extra: .format and flatbread's formats; without it the tests check that .format raises
           - python: "3.13"
             pandas: "pandas>=3,<4"
-    name: Python ${{ matrix.python }}, ${{ matrix.pandas }}
+            package: ".[flatbread]"
+    name: Python ${{ matrix.python }}, ${{ matrix.pandas }}, ${{ matrix.package }}
     defaults:
       run:
         working-directory: python
@@ -37,4 +41,4 @@ jobs:
           python-version: ${{ matrix.python }}
           enable-cache: false
       - name: Run the tests
-        run: uv run --isolated --no-project --with-editable . --with "${{ matrix.pandas }}" python -m unittest discover -s tests -t .
+        run: uv run --isolated --no-project --with-editable "${{ matrix.package }}" --with "${{ matrix.pandas }}" python -m unittest discover -s tests -t .
