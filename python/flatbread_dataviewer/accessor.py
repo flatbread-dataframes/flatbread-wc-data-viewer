@@ -247,11 +247,11 @@ class ViewAccessor:
         key : Any
             Column label or index level name.
         format_spec : str | dict | None
-            A preset or output format name from flatbread's config (e.g. "currency_eur",
+            A format name from flatbread's config (e.g. "currency_eur",
             "percentage"), or a dict of Intl.NumberFormat / DateTimeFormat options.
             None falls back to format_options and flatbread's metadata.
 
-        Raises when called: on an unknown key or name, or a preset that does not fit the dtype.
+        Raises when called: on an unknown key or name, or a format that does not fit the dtype.
 
         Examples
         --------
@@ -269,13 +269,13 @@ class ViewAccessor:
         Parameters
         ----------
         format_spec : str | dict | None
-            A preset or output format name from flatbread's config (e.g. "plain_int"),
+            A format name from flatbread's config (e.g. "plain_int"),
             or a dict of Intl.NumberFormat / DateTimeFormat options. None falls back to
             .format, format_options and flatbread's metadata.
         level : Any, default 0
             Level name or position. A name is looked up first, as in pandas.
 
-        Raises when called: on an unknown level or name, or a preset that does not fit the dtype.
+        Raises when called: on an unknown level or name, or a format that does not fit the dtype.
 
         Examples
         --------

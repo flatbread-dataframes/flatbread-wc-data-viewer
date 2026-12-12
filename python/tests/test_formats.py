@@ -68,7 +68,7 @@ class TestNoImportOnRender(unittest.TestCase):
 class TestWithFlatbread(SettingsTestCase):
     def setUp(self):
         super().setUp()
-        # flatbread reads its presets from its own .flatbread.json: reread it in the temporary home
+        # flatbread reads its formats from its own .flatbread.json: reread it in the temporary home
         import flatbread
         flatbread.DEFAULTS.reload()
         self.addCleanup(flatbread.DEFAULTS.reload)

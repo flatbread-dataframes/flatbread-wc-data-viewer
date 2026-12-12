@@ -108,16 +108,18 @@ config file unsets a setting: the viewer then uses its own default.
 ## Formatting
 
 With the `[flatbread]` extra, columns and index levels are formatted with
-flatbread's format presets:
+flatbread's named formats:
 
 ```python
 df.viewer.format("price", "currency_eur")
 df.viewer.format("share", {"style": "percent", "maximumFractionDigits": 1})
 df.viewer.format_columns({"price": "currency_eur", "pct": "percentage"})
+df.viewer.format_index("plain_int")              # also levels without a name
+df.viewer.format_index("percentage", level=1)    # by position or name
 ```
 
-A format is a preset or output format name from flatbread's config
-(including your own `format_presets` in `.flatbread.json`), or a dict of
+A format is a format name from flatbread's config (including your own
+`formats` in `.flatbread.json`), or a dict of
 [`Intl.NumberFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/NumberFormat/NumberFormat#options)
 or [`Intl.DateTimeFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat/DateTimeFormat#options)
 options. Keys are column labels or index level names.
@@ -131,7 +133,7 @@ options. Keys are column labels or index level names.
 - a list: one format per column
 - a callable that takes the frame and returns one of the above
 
-An unknown key, an unknown format name or a preset that does not fit the
+An unknown key, an unknown format name or a format that does not fit the
 column's dtype raises when `.format` is called. Without flatbread,
 `.format` and `.format_columns` raise an `ImportError`.
 
