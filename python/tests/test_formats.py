@@ -37,6 +37,10 @@ class TestWithoutFlatbread(SettingsTestCase):
         with self.assertRaisesRegex(ImportError, r"df\.viewer\.format needs flatbread.*\[flatbread\]"):
             self.viewer().format("a", PERCENT)
 
+    def test_format_index_raises(self):
+        with self.assertRaisesRegex(ImportError, r"df\.viewer\.format_index needs flatbread>=0\.5\.0"):
+            self.viewer().format_index(PERCENT)
+
     def test_format_columns_raises(self):
         with self.assertRaisesRegex(ImportError, r"df\.viewer\.format_columns needs flatbread"):
             self.viewer().format_columns({"a": PERCENT})
@@ -78,6 +82,21 @@ class TestWithFlatbread(SettingsTestCase):
 
     def test_format_an_index_level(self):
         self.assertEqual(index_formats(self.viewer().format("id", EUR)), [EUR])
+
+    def test_format_index_unnamed_level(self):
+        df = pd.DataFrame({"a": [1]}, index=[2024])
+        self.assertEqual(index_formats(accessor_for(df).format_index(EUR)), [EUR])
+
+    def test_format_index_by_position_in_a_multiindex(self):
+        df = pd.DataFrame({"a": [1]}, index=pd.MultiIndex.from_tuples([("x", 1)]))
+        self.assertEqual(index_formats(accessor_for(df).format_index(EUR, level=1)), [None, EUR])
+
+    def test_format_index_over_format(self):
+        self.assertEqual(index_formats(self.viewer().format("id", PERCENT).format_index(EUR)), [EUR])
+
+    def test_format_index_none_falls_through(self):
+        viewer = self.viewer().format("id", PERCENT).format_index(EUR).format_index(None)
+        self.assertEqual(index_formats(viewer), [PERCENT])
 
     def test_format_raises_when_called(self):
         with self.assertRaises(KeyError):

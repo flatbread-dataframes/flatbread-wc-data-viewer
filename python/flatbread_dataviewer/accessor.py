@@ -30,15 +30,19 @@ def flatbread_formats(method: str | None = None):
     """
     if method is None and "flatbread" not in sys.modules:
         return None
+    # the flatbread function each method needs, and the first flatbread version that has it
+    required, version = {"format_index": ("expand_index_format", "0.5.0")}.get(
+        method, ("resolve_html_formats", "0.4.0")
+    )
     try:
         import flatbread.output.formats as formats
-        formats.resolve_html_formats   # flatbread before 0.4.0 has no public format resolution
+        getattr(formats, required)
         return formats
     except (ImportError, AttributeError) as error:
         if method is None:
             return None
         raise ImportError(
-            f"df.viewer.{method} needs flatbread>=0.4.0: pip install flatbread-dataviewer[flatbread]"
+            f"df.viewer.{method} needs flatbread>={version}: pip install flatbread-dataviewer[flatbread]"
         ) from error
 
 
@@ -105,6 +109,8 @@ class ViewAccessor:
         self._settings = {}
         # format options per column label or index level name, set through the chain
         self._formats = {}
+        # format options per index level position, set through format_index
+        self._index_formats = {}
 
     @property
     def data_spec(self):
@@ -255,6 +261,32 @@ class ViewAccessor:
         self._formats[key] = formats.expand_format(self._obj, key, format_spec)
         return self
 
+    def format_index(self, format_spec: str | dict | None, level=0) -> Self:
+        """Set the format of an index level, by position or name. Needs flatbread>=0.5.0.
+
+        Unlike .format, this reaches levels without a name, and levels that share a name.
+
+        Parameters
+        ----------
+        format_spec : str | dict | None
+            A preset or output format name from flatbread's config (e.g. "plain_int"),
+            or a dict of Intl.NumberFormat / DateTimeFormat options. None falls back to
+            .format, format_options and flatbread's metadata.
+        level : Any, default 0
+            Level name or position. A name is looked up first, as in pandas.
+
+        Raises when called: on an unknown level or name, or a preset that does not fit the dtype.
+
+        Examples
+        --------
+        >>> df.viewer.format_index("plain_int")
+        >>> df.viewer.format_index({"style": "percent"}, level=1)
+        """
+        formats = flatbread_formats("format_index")
+        position, options = formats.expand_index_format(self._obj, level, format_spec)
+        self._index_formats[position] = options
+        return self
+
     def format_columns(self, formats_spec) -> Self:
         """Set the format of several columns and index levels at once. Needs flatbread.
 
@@ -379,7 +411,12 @@ class ViewAccessor:
         legacy = dict(zip(df.columns, column_formats)) | dict(zip(df.index.names, index_formats))
         # None or {} from .format is not set: it must not hide format_options
         explicit = legacy | {key: options for key, options in self._formats.items() if options}
-        return formats.resolve_html_formats(df, explicit, smart_labels=False)
+        if not self._index_formats:
+            # leave explicit_index out: flatbread before 0.5.0 does not take it
+            return formats.resolve_html_formats(df, explicit, smart_labels=False)
+        return formats.resolve_html_formats(
+            df, explicit, smart_labels=False, explicit_index=self._index_formats
+        )
 
     def _get_index_format_options(self, df):
         return [
