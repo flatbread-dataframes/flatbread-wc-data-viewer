@@ -219,5 +219,5 @@ are classified as `"date"`.
 
 - pandas >= 2.0
 - jinja2
-- optional: flatbread >= 0.4.0 (the `[flatbread]` extra), for `.format`
-  and `.format_columns`
+- optional: flatbread >= 0.5.0 (the `[flatbread]` extra), for `.format`,
+  `.format_columns` and `.format_index`

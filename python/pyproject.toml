@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "flatbread-dataviewer"
-version = "0.2.0"
+version = "0.3.0"
 description = "Pandas extension for viewing DataFrames with the flatbread data-viewer web component"
 readme = "readme.md"
 license = "GPL-3.0-or-later"
@@ -29,7 +29,7 @@ dependencies = [
 requires-python = ">=3.12"
 
 [project.optional-dependencies]
-flatbread = ["flatbread>=0.4.0"]
+flatbread = ["flatbread>=0.5.0"]
 
 [project.urls]
 Homepage = "https://flatbread-dataframes.github.io/flatbread-wc-data-viewer/"
