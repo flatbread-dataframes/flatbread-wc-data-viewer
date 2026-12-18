@@ -11,6 +11,7 @@ componentSheet.replaceSync(`
     button {
         opacity: 0.7;
         width: 100%;
+        white-space: nowrap;
     }
     button:disabled {
         pointer-events: none;

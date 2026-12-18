@@ -50,7 +50,7 @@ componentSheet.replaceSync(`
         border-inline-end: 1px solid var(--dv-border);
     }
     action-button {
-        width: 4em;
+        min-width: 4em;
     }
     action-button[data-action="toggle-export"] {
         anchor-name: --export-anchor;
