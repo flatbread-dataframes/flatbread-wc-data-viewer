@@ -7,7 +7,6 @@ with the `<data-viewer>` web component.
 
 ```bash
 pip install flatbread-dataviewer
-pip install flatbread-dataviewer[flatbread]   # also .format() and .format_columns()
 ```
 
 Requires Python 3.12 or later and pandas 2.0 or later.
@@ -107,68 +106,50 @@ config file unsets a setting: the viewer then uses its own default.
 
 ## Formatting
 
-With the `[flatbread]` extra, columns and index levels are formatted with
-flatbread's named formats:
+Columns and index levels are formatted with flatbread's named formats:
 
 ```python
 df.viewer.format("price", "currency_eur")
 df.viewer.format("share", {"style": "percent", "maximumFractionDigits": 1})
 df.viewer.format_columns({"price": "currency_eur", "pct": "percentage"})
-df.viewer.format_index("plain_int")              # also levels without a name
-df.viewer.format_index("percentage", level=1)    # by position or name
+df.viewer.format_index("plain_int")                 # also levels without a name
+df.viewer.format_index("percentage", level=1)       # by position or name
+df.viewer.format_index_levels({"year": "plain_int", 1: "percentage"})
 ```
 
 A format is a format name from flatbread's config (including your own
 `formats` in `.flatbread.json`), or a dict of
 [`Intl.NumberFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/NumberFormat/NumberFormat#options)
 or [`Intl.DateTimeFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat/DateTimeFormat#options)
-options. Keys are column labels or index level names.
+options.
 
-`format_columns` takes the same forms as flatbread's `format_columns`:
+`.format` and `.format_columns` format columns only: `.format` takes an
+exact column label (a full tuple for MultiIndex columns), and
+`.format_columns` takes the same forms as flatbread's `format_columns`:
 
 - a string: the same format for every column
-- a dict of names or patterns: a pattern matches a substring of a string
+- a dict of labels or patterns: a pattern matches a substring of a string
   label, a tuple prefix, or one level of a tuple label; when several
   patterns match, the last one wins
 - a list: one format per column
-- a callable that takes the frame and returns one of the above
+- a callable that takes the frame and returns a dict or list
 
-An unknown key, an unknown format name or a format that does not fit the
-column's dtype raises when `.format` is called. Without flatbread,
-`.format` and `.format_columns` raise an `ImportError`.
+Index levels are formatted with `.format_index` and
+`.format_index_levels`, by level name or position (a name is looked up
+first, as in pandas). `.format_index_levels` takes a format name for all
+levels, a list with one format per level, a dict of level names or
+positions, or a callable that returns a list or dict.
 
-For each column and index level, the first format that is set applies:
+An unknown key or level, an unknown format name or a format that does not
+fit the dtype raises when the method is called, and so does a
+`format_columns` pattern that matches no column but does match an index
+level name.
 
-1. `.format` / `.format_columns`
-2. `format_options` (see below)
-3. formats flatbread stored on the frame (`attrs["flatbread"]`), e.g. for
-   the percentage and difference panels it adds; used only when flatbread
-   is imported
-
-Formats are not detected from column names (flatbread's "smart labels").
-
-### Format options (deprecated)
-
-Before `.format`, per-column formatting was set via
-`df.viewer.format_options`. It still works, also without flatbread, but
-`.format` replaces it.
-
-```python
-df.viewer.format_options = {
-    "revenue": {"style": "currency", "currency": "EUR"},
-    "growth":  {"style": "percent", "maximumFractionDigits": 1},
-}
-```
-
-For MultiIndex columns, keys can be tuple prefixes. Given a column
-`("Sales", "Q1", "Actual")`, the accessor resolves in order:
-
-1. `("Sales", "Q1", "Actual")` — exact match
-2. `("Sales", "Q1")` — prefix
-3. `"Sales"` — first-level prefix
-
-Format options are stored in `df.attrs` and survive copy
-operations, but not pickling or parquet serialization.
+For each column and index level, the format set with these methods
+applies; otherwise a format flatbread stored on the frame
+(`attrs["flatbread"]`), e.g. for the percentage and difference panels it
+adds. Formats are not detected from column names (flatbread's "smart
+labels").
 
 ## Jupyter integration
 
@@ -219,5 +200,4 @@ are classified as `"date"`.
 
 - pandas >= 2.0
 - jinja2
-- optional: flatbread >= 0.5.0 (the `[flatbread]` extra), for `.format`,
-  `.format_columns` and `.format_index`
+- flatbread >= 0.6.0
